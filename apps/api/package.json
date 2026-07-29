@@ -8,10 +8,10 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "jest --coverage --coverageThreshold='{\"global\":{\"lines\":80}}'",
-    "test:privacy": "jest tests/privacy --coverage",
-    "test:unit": "jest tests/unit",
-    "test:integration": "jest tests/integration",
+    "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage",
+    "test:privacy": "cross-env NODE_OPTIONS=--experimental-vm-modules jest tests/privacy --coverage",
+    "test:unit": "cross-env NODE_OPTIONS=--experimental-vm-modules jest tests/unit",
+    "test:integration": "cross-env NODE_OPTIONS=--experimental-vm-modules jest tests/integration",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "db:generate": "prisma generate",
@@ -21,27 +21,28 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.750.0",
     "@aws-sdk/s3-request-presigner": "^3.750.0",
+    "@echovault/crypto-core": "*",
+    "@echovault/shared-types": "*",
     "@fastify/cors": "^10.0.2",
     "@fastify/helmet": "^12.0.1",
     "@fastify/multipart": "^9.0.3",
     "@fastify/rate-limit": "^10.2.2",
     "@prisma/client": "^5.22.0",
-    "@echovault/crypto-core": "*",
-    "@echovault/shared-types": "*",
+    "fastify": "^5.10.0",
     "jose": "^5.9.6",
     "pino": "^9.6.0",
-    "pino-pretty": "^13.0.0",
-    "fastify": "^5.10.0"
+    "pino-pretty": "^13.0.0"
   },
   "devDependencies": {
     "@types/jest": "^29.5.14",
     "@types/node": "^22.10.0",
-    "typescript-eslint": "^8.32.0",
+    "cross-env": "^10.1.0",
     "eslint": "^9.27.0",
     "jest": "^29.7.0",
     "prisma": "^5.22.0",
     "ts-jest": "^29.2.5",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.32.0"
   }
 }

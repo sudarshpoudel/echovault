@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+:root {
+  --background: #0d0d0d;
+  --foreground: #f5f0eb;
+  --surface: #1a1714;
+  --surface-2: #252118;
+  --accent-gold: #c9a84c;
+  --accent-amber: #e8a630;
+  --accent-warm: #d4956a;
+  --text-muted: #8c7f72;
+  --border: #2e2820;
+  --border-warm: #3d3428;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: 'Georgia', 'Times New Roman', serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--surface); }
+::-webkit-scrollbar-thumb { background: var(--border-warm); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent-gold); }
+
+/* Memory card hover glow */
+.memory-glow:hover {
+  box-shadow: 0 0 0 1px var(--accent-gold), 0 8px 32px rgba(201, 168, 76, 0.12);
+  transition: box-shadow 0.3s ease;
+}
+
+/* Timeline line */
+.timeline-line {
+  background: linear-gradient(to bottom, transparent, var(--accent-gold), transparent);
+}
+
+/* Sepia overlay for old photos */
+.sepia-overlay {
+  filter: sepia(0.3) contrast(1.05);
+}
+
+/* Narration player pulse */
+@keyframes narrate-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+.narrating { animation: narrate-pulse 1.5s ease-in-out infinite; }

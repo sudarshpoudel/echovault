@@ -1,49 +1,65 @@
 /**
- * Crypto Core Unit Tests — mapped to implementation
+ * Memory Service Unit Tests
+ *
+ * Verifies business logic in memory.service.ts
+ * Mocks Prisma and vault access — tests behavior, not DB calls.
  */
 
-import {
-  createMemory,
-  markMemoryReady,
-} from '../../src/modules/memory/memory.service';
+import { jest } from '@jest/globals';
 
-// Minimal mocks — we test behavior, not DB calls
-jest.mock('../../src/db/prisma', () => ({
+// ── ESM-compatible mocks ──────────────────────────────────────────────────────
+
+const mockPrismaMemoryCreate = jest.fn();
+const mockPrismaMemoryUpdate = jest.fn();
+const mockPrismaVaultFindUnique = jest.fn();
+const mockAssertVaultAccess = jest.fn();
+
+jest.unstable_mockModule('../../src/db/prisma.js', () => ({
   prisma: {
     memory: {
-      create: jest.fn(),
+      create: mockPrismaMemoryCreate,
       findUnique: jest.fn(),
-      update: jest.fn(),
+      update: mockPrismaMemoryUpdate,
       findMany: jest.fn(),
       count: jest.fn(),
     },
-    vault: {
-      findUnique: jest.fn(),
-    },
-    vaultMember: {
-      findUnique: jest.fn(),
-    },
+    vault: { findUnique: mockPrismaVaultFindUnique },
+    vaultMember: { findUnique: jest.fn() },
   },
 }));
 
-jest.mock('../../src/modules/vault/vault.service', () => ({
-  assertVaultAccess: jest.fn().mockResolvedValue({ vaultId: 'v1', userId: 'u1', role: 'MEMBER' }),
+jest.unstable_mockModule('../../src/modules/vault/vault.service.js', () => ({
+  assertVaultAccess: mockAssertVaultAccess.mockResolvedValue({
+    vaultId: 'v1',
+    userId: 'u1',
+    role: 'MEMBER',
+  }),
 }));
 
-jest.mock('../../src/config/index', () => ({
+jest.unstable_mockModule('../../src/config/index.js', () => ({
   config: {
     crypto: { vaultSigningKey: 'a'.repeat(64) },
     limits: { maxVaultMembersBase: 5, maxPhotosPerMemory: 20 },
   },
 }));
 
-describe('Memory Service', () => {
-  describe('createMemory', () => {
-    const { prisma } = require('../../src/db/prisma');
+// ── Import AFTER mocks are registered ────────────────────────────────────────
 
+const { createMemory, markMemoryReady } = await import(
+  '../../src/modules/memory/memory.service.js'
+);
+
+// ── Tests ──────────────────────────────────────────────────────────────────────
+
+describe('Memory Service', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('createMemory', () => {
     it('generates blind index for year from memorizedAt', async () => {
-      prisma.vault.findUnique.mockResolvedValue({ isInBereavementMode: false });
-      prisma.memory.create.mockResolvedValue({ id: 'mem-001' });
+      mockPrismaVaultFindUnique.mockResolvedValue({ isInBereavementMode: false });
+      mockPrismaMemoryCreate.mockResolvedValue({ id: 'mem-001' });
 
       await createMemory({
         vaultId: 'vault-001',
@@ -52,15 +68,16 @@ describe('Memory Service', () => {
         memorizedAt: '1987-06-15T00:00:00.000Z',
       });
 
-      const createCall = prisma.memory.create.mock.calls[0][0];
+      const createCall = mockPrismaMemoryCreate.mock.calls[0] as any[];
+      const data = createCall[0].data;
       // yearBlindIndex must be set and must not equal the plaintext year
-      expect(createCall.data.yearBlindIndex).toBeDefined();
-      expect(createCall.data.yearBlindIndex).not.toBe('1987');
+      expect(data.yearBlindIndex).toBeDefined();
+      expect(data.yearBlindIndex).not.toBe('1987');
     });
 
     it('sets status to AGE_LOCKED when ageLock is provided', async () => {
-      prisma.vault.findUnique.mockResolvedValue({ isInBereavementMode: false });
-      prisma.memory.create.mockResolvedValue({ id: 'mem-002' });
+      mockPrismaVaultFindUnique.mockResolvedValue({ isInBereavementMode: false });
+      mockPrismaMemoryCreate.mockResolvedValue({ id: 'mem-002' });
 
       await createMemory({
         vaultId: 'vault-001',
@@ -73,13 +90,14 @@ describe('Memory Service', () => {
         },
       });
 
-      const createCall = prisma.memory.create.mock.calls[0][0];
-      expect(createCall.data.status).toBe('AGE_LOCKED');
-      expect(createCall.data.ageLockType).toBe('DATE');
+      const createCall = mockPrismaMemoryCreate.mock.calls[0] as any[];
+      const data = createCall[0].data;
+      expect(data.status).toBe('AGE_LOCKED');
+      expect(data.ageLockType).toBe('DATE');
     });
 
     it('throws ValidationError if DATE lock has no unlockDate', async () => {
-      prisma.vault.findUnique.mockResolvedValue({ isInBereavementMode: false });
+      mockPrismaVaultFindUnique.mockResolvedValue({ isInBereavementMode: false });
 
       await expect(
         createMemory({
@@ -93,8 +111,8 @@ describe('Memory Service', () => {
     });
 
     it('never stores plaintext location — only blind indexes', async () => {
-      prisma.vault.findUnique.mockResolvedValue({ isInBereavementMode: false });
-      prisma.memory.create.mockResolvedValue({ id: 'mem-003' });
+      mockPrismaVaultFindUnique.mockResolvedValue({ isInBereavementMode: false });
+      mockPrismaMemoryCreate.mockResolvedValue({ id: 'mem-003' });
 
       await createMemory({
         vaultId: 'vault-001',
@@ -106,25 +124,24 @@ describe('Memory Service', () => {
         countryCode: 'NP',
       });
 
-      const createCall = prisma.memory.create.mock.calls[0][0];
+      const createCall = mockPrismaMemoryCreate.mock.calls[0] as any[];
+      const data = createCall[0].data;
       // Blind indexes must not contain plaintext
-      expect(createCall.data.cityBlindIndex).not.toBe('kathmandu');
-      expect(createCall.data.countryBlindIndex).not.toBe('np');
-      // No plaintext location fields
-      expect(createCall.data.city).toBeUndefined();
-      expect(createCall.data.country).toBeUndefined();
+      expect(data.cityBlindIndex).not.toBe('kathmandu');
+      expect(data.countryBlindIndex).not.toBe('np');
+      // No plaintext location fields stored
+      expect(data.city).toBeUndefined();
+      expect(data.country).toBeUndefined();
     });
   });
 
   describe('markMemoryReady', () => {
-    const { prisma } = require('../../src/db/prisma');
-
     it('sets status to READY and transcriptAvailable', async () => {
-      prisma.memory.update.mockResolvedValue({});
+      mockPrismaMemoryUpdate.mockResolvedValue({});
 
       await markMemoryReady('mem-001', true);
 
-      expect(prisma.memory.update).toHaveBeenCalledWith({
+      expect(mockPrismaMemoryUpdate).toHaveBeenCalledWith({
         where: { id: 'mem-001' },
         data: { status: 'READY', transcriptAvailable: true },
       });
