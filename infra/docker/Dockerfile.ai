@@ -1,0 +1,29 @@
+# EchoVault AI Service
+# Python 3.11 minimal on Red Hat UBI — IBM security policy compliant
+FROM registry.redhat.io/ubi9/python-311-minimal:latest
+
+USER root
+RUN microdnf install -y shadow-utils && \
+    useradd -m -u 1001 echovault && \
+    microdnf clean all
+
+WORKDIR /app
+
+# Install dependencies as root, then switch
+COPY apps/ai/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY --chown=echovault:echovault apps/ai/src ./src
+
+# Switch to non-root
+USER 1001
+
+ENV AI_HOST=127.0.0.1
+ENV AI_PORT=8001
+
+EXPOSE 8001
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"
+
+CMD ["python", "-m", "uvicorn", "src.main:app", "--host", "127.0.0.1", "--port", "8001"]

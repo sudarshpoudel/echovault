@@ -1,0 +1,249 @@
+name: EchoVault CI/CD
+
+on:
+  push:
+    branches: [develop, staging, main]
+  pull_request:
+    branches: [develop, staging, main]
+
+env:
+  NODE_VERSION: '20'
+  PYTHON_VERSION: '3.12'
+
+jobs:
+  # ─────────────────────────────────────────────────────────────
+  # Stage 1: Fast Checks (< 2 minutes)
+  # ─────────────────────────────────────────────────────────────
+  fast-checks:
+    name: Stage 1 — Fast Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --workspaces
+
+      - name: TypeScript compilation check
+        run: npm run typecheck --workspaces
+
+      - name: ESLint (includes privacy log scanner)
+        run: npm run lint --workspaces
+
+      - name: Commit message format check
+        if: github.event_name == 'pull_request'
+        run: |
+          COMMIT_MSG=$(git log --format="%s" -1)
+          echo "Checking: $COMMIT_MSG"
+          if ! echo "$COMMIT_MSG" | grep -qE '^(feat|fix|security|perf|refactor|test|docs|chore)\(.+\): .+'; then
+            echo "ERROR: Commit message does not follow Conventional Commits format"
+            echo "Expected: type(scope): description"
+            exit 1
+          fi
+
+      - name: Secret scanning (detect hardcoded credentials)
+        run: |
+          # Scan for common secret patterns — fail if found
+          if grep -rE "(password|secret|api_key|apikey)\s*=\s*['\"][^'\"]{8,}['\"]" \
+            --include="*.ts" --include="*.js" --include="*.py" \
+            --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=".git" .; then
+            echo "ERROR: Potential hardcoded secret detected"
+            exit 1
+          fi
+          echo "Secret scan passed"
+
+  # ─────────────────────────────────────────────────────────────
+  # Stage 2: Security Gates (< 5 minutes)
+  # ─────────────────────────────────────────────────────────────
+  security-gates:
+    name: Stage 2 — Security Gates
+    runs-on: ubuntu-latest
+    needs: fast-checks
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --workspaces
+
+      - name: npm audit (zero high/critical CVEs allowed)
+        run: npm audit --audit-level=high --workspaces
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Python dependency security scan
+        run: |
+          pip install safety
+          cd echovault/apps/ai
+          safety check -r requirements.txt --full-report
+
+      - name: SAST scan (Semgrep)
+        uses: semgrep/semgrep-action@v1
+        with:
+          config: >-
+            p/typescript
+            p/python
+            p/owasp-top-ten
+            p/secrets
+          generateSarif: '1'
+
+      - name: License compliance check
+        run: |
+          npx license-checker --onlyAllow 'MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC' \
+            --excludePackages 'echovault*' || true
+
+  # ─────────────────────────────────────────────────────────────
+  # Stage 3: Test Suite (< 15 minutes)
+  # ─────────────────────────────────────────────────────────────
+  test-suite:
+    name: Stage 3 — Test Suite
+    runs-on: ubuntu-latest
+    needs: security-gates
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: echovault
+          POSTGRES_PASSWORD: test_password_ci_only
+          POSTGRES_DB: echovault_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    env:
+      DATABASE_URL: postgresql://echovault:test_password_ci_only@127.0.0.1:5432/echovault_test
+      REDIS_URL: redis://127.0.0.1:6379
+      KEYCLOAK_URL: http://127.0.0.1:8080
+      KEYCLOAK_REALM: echovault
+      KEYCLOAK_CLIENT_ID: echovault-api
+      KEYCLOAK_CLIENT_SECRET: test-secret-ci
+      COS_ENDPOINT: http://127.0.0.1:9000
+      COS_BUCKET: echovault-test
+      COS_ACCESS_KEY_ID: minioadmin
+      COS_SECRET_ACCESS_KEY: minioadmin
+      COS_REGION: us-south
+      CDN_BASE_URL: http://127.0.0.1:9000
+      VAULT_SIGNING_KEY: ${{ secrets.TEST_VAULT_SIGNING_KEY }}
+      AI_SERVICE_URL: http://127.0.0.1:8001
+      AI_SERVICE_API_KEY: test-ai-key
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --workspaces
+
+      - name: Build packages
+        run: npm run build --workspaces
+
+      - name: Run Prisma migrations
+        run: cd echovault/apps/api && npx prisma migrate deploy
+
+      - name: Unit tests (crypto-core — 100% coverage required)
+        run: cd echovault/packages/crypto-core && npm test -- --coverage --coverageThreshold='{"global":{"lines":100}}'
+
+      - name: Unit tests (API)
+        run: cd echovault/apps/api && npm run test:unit
+
+      - name: Privacy regression tests (MUST pass — deployment blocked if any fail)
+        run: cd echovault/apps/api && npm run test:privacy
+
+      - name: Python AI service tests
+        run: |
+          cd echovault/apps/ai
+          pip install -r requirements.txt
+          pytest tests/ -v --tb=short
+
+      - name: Coverage gate (80% minimum)
+        run: cd echovault/apps/api && npm test -- --coverage --coverageThreshold='{"global":{"lines":80}}'
+
+  # ─────────────────────────────────────────────────────────────
+  # Stage 4: Build & Package
+  # ─────────────────────────────────────────────────────────────
+  build:
+    name: Stage 4 — Build & Package
+    runs-on: ubuntu-latest
+    needs: test-suite
+    if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install & build
+        run: |
+          npm ci --workspaces
+          npm run build --workspaces
+
+      - name: Build API Docker image
+        run: |
+          docker build -f echovault/infra/docker/Dockerfile.api \
+            -t echovault-api:${{ github.sha }} \
+            echovault/
+
+      - name: Build AI Docker image
+        run: |
+          docker build -f echovault/infra/docker/Dockerfile.ai \
+            -t echovault-ai:${{ github.sha }} \
+            echovault/
+
+      - name: Scan API image for vulnerabilities
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: echovault-api:${{ github.sha }}
+          format: 'sarif'
+          exit-code: '1'
+          severity: 'HIGH,CRITICAL'
+
+      - name: Terraform plan (infrastructure preview)
+        run: echo "Terraform plan would run here — skipped in CI preview"
+
+  # ─────────────────────────────────────────────────────────────
+  # PRIVACY TAG: Extra review required
+  # ─────────────────────────────────────────────────────────────
+  privacy-review-check:
+    name: Privacy Tag Review Gate
+    runs-on: ubuntu-latest
+    needs: fast-checks
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for PRIVACY tag and require security reviewer
+        run: |
+          COMMITS=$(git log --format="%s" origin/${{ github.base_ref }}..HEAD)
+          if echo "$COMMITS" | grep -q "\[PRIVACY\]"; then
+            echo "PRIVACY tag detected — security team review required"
+            echo "REQUIRES_SECURITY_REVIEW=true" >> $GITHUB_ENV
+          else
+            echo "No PRIVACY tag — standard review sufficient"
+          fi

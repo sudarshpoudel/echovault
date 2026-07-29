@@ -1,0 +1,144 @@
+/**
+ * Vault Routes
+ */
+
+import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { authenticate } from '../../shared/middleware/auth.js';
+import {
+  createVault,
+  getVault,
+  inviteMember,
+  markMemberDeceased,
+} from './vault.service.js';
+
+export async function vaultRoutes(app: FastifyInstance): Promise<void> {
+  // Auth fires on onRequest — before body parsing and schema validation
+  app.addHook('onRequest', authenticate);
+
+  // POST /api/v1/vaults — Create vault
+  app.post(
+    '/',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['encryptedName', 'encryptedOwnerDisplayName'],
+          properties: {
+            encryptedName: { type: 'string', minLength: 1, maxLength: 2048 },
+            encryptedOwnerDisplayName: { type: 'string', minLength: 1, maxLength: 2048 },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const { encryptedName, encryptedOwnerDisplayName } = request.body as {
+        encryptedName: string;
+        encryptedOwnerDisplayName: string;
+      };
+
+      const result = await createVault({
+        encryptedName,
+        encryptedOwnerDisplayName,
+        ownerUserId: request.user!.userId,
+      });
+
+      return reply.status(201).send({
+        success: true,
+        data: result,
+        requestId: request.id,
+      });
+    }
+  );
+
+  // GET /api/v1/vaults/:vaultId
+  app.get(
+    '/:vaultId',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['vaultId'],
+          properties: { vaultId: { type: 'string', minLength: 1, maxLength: 64 } },
+        },
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const { vaultId } = request.params as { vaultId: string };
+      const vault = await getVault(vaultId, request.user!.userId);
+      return reply.send({ success: true, data: vault, requestId: request.id });
+    }
+  );
+
+  // POST /api/v1/vaults/:vaultId/members — Invite member
+  app.post(
+    '/:vaultId/members',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['vaultId'],
+          properties: { vaultId: { type: 'string', minLength: 1, maxLength: 64 } },
+        },
+        body: {
+          type: 'object',
+          required: ['inviteeKeycloakId', 'encryptedDisplayName', 'role'],
+          properties: {
+            inviteeKeycloakId: { type: 'string', minLength: 1, maxLength: 256 },
+            encryptedDisplayName: { type: 'string', minLength: 1, maxLength: 2048 },
+            role: { type: 'string', enum: ['MEMBER', 'VIEWER'] },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const { vaultId } = request.params as { vaultId: string };
+      const body = request.body as {
+        inviteeKeycloakId: string;
+        encryptedDisplayName: string;
+        role: 'MEMBER' | 'VIEWER';
+      };
+
+      await inviteMember({
+        vaultId,
+        invitingUserId: request.user!.userId,
+        inviteeKeycloakId: body.inviteeKeycloakId,
+        encryptedDisplayName: body.encryptedDisplayName,
+        role: body.role,
+      });
+
+      return reply.status(201).send({
+        success: true,
+        data: { message: 'Member invited successfully' },
+        requestId: request.id,
+      });
+    }
+  );
+
+  // PATCH /api/v1/vaults/:vaultId/members/:memberId/deceased
+  app.patch(
+    '/:vaultId/members/:memberId/deceased',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['vaultId', 'memberId'],
+          properties: {
+            vaultId: { type: 'string', minLength: 1, maxLength: 64 },
+            memberId: { type: 'string', minLength: 1, maxLength: 64 },
+          },
+        },
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const { vaultId, memberId } = request.params as { vaultId: string; memberId: string };
+      await markMemberDeceased(vaultId, memberId, request.user!.userId);
+      return reply.send({
+        success: true,
+        data: { message: 'Member marked as deceased. Bereavement mode activated.' },
+        requestId: request.id,
+      });
+    }
+  );
+}

@@ -1,0 +1,316 @@
+/**
+ * Memory Service
+ *
+ * Business logic for creating, retrieving, and managing memories.
+ * SECURITY:
+ * - Vault access verified before every operation
+ * - Age-locked memories return 403 until unlock condition is met
+ * - Minor-tagged memories have restricted access
+ * - Blind indexes used for all searchable fields — never plaintext
+ */
+
+import { prisma } from '../../db/prisma.js';
+import { config } from '../../config/index.js';
+import { generateBlindIndex } from '@echovault/crypto-core';
+import {
+  NotFoundError,
+  AgeLockError,
+  ValidationError,
+} from '../../shared/errors/index.js';
+import { logger } from '../../shared/logger/index.js';
+import { assertVaultAccess } from '../vault/vault.service.js';
+import type { MemoryStatus } from '@prisma/client';
+
+// ─────────────────────────────────────────────────────────────
+// Create Memory
+// ─────────────────────────────────────────────────────────────
+
+export interface CreateMemoryInput {
+  vaultId: string;
+  createdByUserId: string;
+  encryptedTitle: string;
+  memorizedAt: string; // ISO 8601
+  city?: string | null;
+  country?: string | null;
+  countryCode?: string | null;
+  isMinorTagged?: boolean;
+  ageLock?: {
+    type: 'DATE' | 'AGE' | 'MANUAL';
+    unlockDate?: string | null;
+    unlockAgeYears?: number | null;
+    targetUserId?: string | null;
+  } | null;
+}
+
+export async function createMemory(input: CreateMemoryInput): Promise<{ memoryId: string }> {
+  await assertVaultAccess(input.vaultId, input.createdByUserId, 'MEMBER');
+
+  // Check bereavement mode — new memories allowed but logged
+  const vault = await prisma.vault.findUnique({
+    where: { id: input.vaultId },
+    select: { isInBereavementMode: true },
+  });
+  if (vault?.isInBereavementMode) {
+    logger.info('Memory created in bereavement mode vault', {
+      vaultId: input.vaultId,
+      userId: input.createdByUserId,
+    });
+  }
+
+  const signingKey = config.crypto.vaultSigningKey;
+
+  // Generate blind indexes for searchable metadata
+  const yearBlindIndex = input.memorizedAt
+    ? generateBlindIndex(
+        new Date(input.memorizedAt).getFullYear().toString(),
+        input.vaultId,
+        signingKey
+      )
+    : null;
+
+  const countryBlindIndex = input.countryCode
+    ? generateBlindIndex(input.countryCode.toLowerCase(), input.vaultId, signingKey)
+    : null;
+
+  const cityBlindIndex = input.city
+    ? generateBlindIndex(input.city.toLowerCase(), input.vaultId, signingKey)
+    : null;
+
+  // Validate age lock
+  if (input.ageLock) {
+    if (input.ageLock.type === 'DATE' && !input.ageLock.unlockDate) {
+      throw new ValidationError('Age lock of type DATE requires unlockDate');
+    }
+    if (input.ageLock.type === 'AGE' && !input.ageLock.unlockAgeYears) {
+      throw new ValidationError('Age lock of type AGE requires unlockAgeYears');
+    }
+  }
+
+  const memory = await prisma.memory.create({
+    data: {
+      vaultId: input.vaultId,
+      createdByUserId: input.createdByUserId,
+      encryptedTitle: input.encryptedTitle,
+      isTitleAiGenerated: false,
+      memorizedAt: new Date(input.memorizedAt),
+      yearBlindIndex,
+      countryBlindIndex,
+      cityBlindIndex,
+      isMinorTagged: input.isMinorTagged ?? false,
+      status: input.ageLock ? 'AGE_LOCKED' : 'PROCESSING',
+      ageLockType: input.ageLock?.type ?? null,
+      ageLockDate: input.ageLock?.unlockDate ? new Date(input.ageLock.unlockDate) : null,
+      ageLockAgeYears: input.ageLock?.unlockAgeYears ?? null,
+      ageLockTargetUserId: input.ageLock?.targetUserId ?? null,
+    },
+    select: { id: true },
+  });
+
+  logger.audit('memory.created', {
+    memoryId: memory.id,
+    vaultId: input.vaultId,
+    userId: input.createdByUserId,
+  });
+
+  return { memoryId: memory.id };
+}
+
+// ─────────────────────────────────────────────────────────────
+// Get Memory
+// ─────────────────────────────────────────────────────────────
+
+export async function getMemory(memoryId: string, requestingUserId: string) {
+  const memory = await prisma.memory.findUnique({
+    where: { id: memoryId },
+    select: {
+      id: true,
+      vaultId: true,
+      createdByUserId: true,
+      status: true,
+      encryptedTitle: true,
+      isTitleAiGenerated: true,
+      memorizedAt: true,
+      isMinorTagged: true,
+      transcriptAvailable: true,
+      ageLockType: true,
+      ageLockDate: true,
+      ageLockAgeYears: true,
+      createdAt: true,
+      updatedAt: true,
+      mediaItems: {
+        select: {
+          id: true,
+          mediaType: true,
+          storageKey: true,
+          mimeType: true,
+          durationSeconds: true,
+          sortOrder: true,
+          capturedAt: true,
+          isCanary: true,
+        },
+        where: { isCanary: false }, // Never expose canary records in API responses
+        orderBy: { sortOrder: 'asc' },
+      },
+      narrations: {
+        select: {
+          id: true,
+          languageCode: true,
+          isVoiceClone: true,
+          confidenceScore: true,
+        },
+      },
+    },
+  });
+
+  if (!memory) throw new NotFoundError('Memory');
+
+  // Verify vault access
+  await assertVaultAccess(memory.vaultId, requestingUserId);
+
+  // Check age lock
+  if (memory.status === 'AGE_LOCKED') {
+    const isUnlocked = checkAgeLockCondition(memory);
+    if (!isUnlocked) throw new AgeLockError();
+  }
+
+  return memory;
+}
+
+/**
+ * Check if an age-lock condition is currently met
+ */
+function checkAgeLockCondition(memory: {
+  ageLockType: string | null;
+  ageLockDate: Date | null;
+  ageLockAgeYears: number | null;
+}): boolean {
+  if (!memory.ageLockType) return true;
+  if (memory.ageLockType === 'DATE' && memory.ageLockDate) {
+    return new Date() >= memory.ageLockDate;
+  }
+  if (memory.ageLockType === 'MANUAL') return false; // Manual unlock only
+  if (memory.ageLockType === 'AGE') return false; // Age check requires external context
+  return false;
+}
+
+// ─────────────────────────────────────────────────────────────
+// List Memories (paginated)
+// ─────────────────────────────────────────────────────────────
+
+export interface ListMemoriesInput {
+  vaultId: string;
+  requestingUserId: string;
+  page?: number;
+  pageSize?: number;
+  yearFilter?: number | null;
+  countryFilter?: string | null;
+}
+
+export async function listMemories(input: ListMemoriesInput) {
+  await assertVaultAccess(input.vaultId, input.requestingUserId);
+
+  const page = Math.max(1, input.page ?? 1);
+  const pageSize = Math.min(50, Math.max(1, input.pageSize ?? 20));
+  const skip = (page - 1) * pageSize;
+
+  const signingKey = config.crypto.vaultSigningKey;
+
+  // Build blind-index filters — never filter on plaintext
+  const where: Record<string, unknown> = {
+    vaultId: input.vaultId,
+    // Never return age-locked memories in list (unless unlocked)
+    NOT: { status: 'AGE_LOCKED' as MemoryStatus },
+  };
+
+  if (input.yearFilter) {
+    where['yearBlindIndex'] = generateBlindIndex(
+      input.yearFilter.toString(),
+      input.vaultId,
+      signingKey
+    );
+  }
+
+  if (input.countryFilter) {
+    where['countryBlindIndex'] = generateBlindIndex(
+      input.countryFilter.toLowerCase(),
+      input.vaultId,
+      signingKey
+    );
+  }
+
+  const [memories, total] = await Promise.all([
+    prisma.memory.findMany({
+      where,
+      select: {
+        id: true,
+        encryptedTitle: true,
+        isTitleAiGenerated: true,
+        memorizedAt: true,
+        status: true,
+        isMinorTagged: true,
+        transcriptAvailable: true,
+        createdAt: true,
+        _count: { select: { mediaItems: true } },
+      },
+      orderBy: { memorizedAt: 'desc' },
+      skip,
+      take: pageSize,
+    }),
+    prisma.memory.count({ where }),
+  ]);
+
+  return {
+    items: memories,
+    total,
+    page,
+    pageSize,
+    hasNextPage: skip + memories.length < total,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────
+// Update AI title
+// ─────────────────────────────────────────────────────────────
+
+export async function updateMemoryTitle(
+  memoryId: string,
+  encryptedTitle: string,
+  isTitleAiGenerated: boolean,
+  requestingUserId: string
+): Promise<void> {
+  const memory = await prisma.memory.findUnique({
+    where: { id: memoryId },
+    select: { vaultId: true },
+  });
+  if (!memory) throw new NotFoundError('Memory');
+
+  await assertVaultAccess(memory.vaultId, requestingUserId, 'MEMBER');
+
+  await prisma.memory.update({
+    where: { id: memoryId },
+    data: { encryptedTitle, isTitleAiGenerated },
+  });
+
+  logger.audit('memory.title_updated', {
+    memoryId,
+    vaultId: memory.vaultId,
+    userId: requestingUserId,
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// Mark memory ready (called by AI pipeline)
+// ─────────────────────────────────────────────────────────────
+
+export async function markMemoryReady(
+  memoryId: string,
+  transcriptAvailable: boolean
+): Promise<void> {
+  await prisma.memory.update({
+    where: { id: memoryId },
+    data: {
+      status: 'READY',
+      transcriptAvailable,
+    },
+  });
+}

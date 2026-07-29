@@ -1,0 +1,41 @@
+# EchoVault API Service
+# Uses Red Hat UBI minimal — IBM security policy compliant
+FROM registry.redhat.io/ubi9/nodejs-20-minimal:latest
+
+# Create non-root user
+USER root
+RUN microdnf install -y shadow-utils && \
+    useradd -m -u 1001 echovault && \
+    microdnf clean all
+
+WORKDIR /app
+
+# Copy package files first (layer caching)
+COPY --chown=echovault:echovault package*.json ./
+COPY --chown=echovault:echovault apps/api/package*.json ./apps/api/
+COPY --chown=echovault:echovault packages/crypto-core/package*.json ./packages/crypto-core/
+COPY --chown=echovault:echovault packages/shared-types/package*.json ./packages/shared-types/
+
+# Install production dependencies only
+RUN npm ci --workspaces --only=production
+
+# Copy compiled application
+COPY --chown=echovault:echovault apps/api/dist ./apps/api/dist
+COPY --chown=echovault:echovault packages/crypto-core/dist ./packages/crypto-core/dist
+COPY --chown=echovault:echovault packages/shared-types/dist ./packages/shared-types/dist
+
+# Switch to non-root user — NEVER run as root
+USER 1001
+
+# Bind to 127.0.0.1 via environment — Kubernetes routes via service mesh
+ENV HOST=127.0.0.1
+ENV PORT=3000
+ENV NODE_ENV=production
+
+EXPOSE 3000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "require('http').get('http://127.0.0.1:3000/health', r => process.exit(r.statusCode === 200 ? 0 : 1))"
+
+CMD ["node", "apps/api/dist/server.js"]
