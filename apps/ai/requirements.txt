@@ -1,12 +1,13 @@
-fastapi==0.111.0
-uvicorn[standard]==0.30.0
-structlog==24.2.0
-pydantic==2.7.1
-httpx==0.27.0
-python-multipart==0.0.9
-openai-whisper==20231117
-TTS==0.22.0
-boto3==1.34.106
-pytest==8.2.0
-pytest-asyncio==0.23.6
-httpx==0.27.0
+# Core API dependencies — install these first
+# These work on Python 3.13 and have no heavy dependencies
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+structlog==24.4.0
+pydantic==2.10.3
+httpx==0.28.1
+python-multipart==0.0.20
+boto3==1.35.87
+
+# Test dependencies
+pytest==8.3.4
+pytest-asyncio==0.24.0

@@ -151,9 +151,14 @@ app = FastAPI(
 )
 
 # Only accept requests from the API service — localhost only
+# testclient is allowed in test environment only
+_ALLOWED_HOSTS = ["127.0.0.1", "localhost", "echovault-api"]
+if os.environ.get("APP_ENV") == "test":
+    _ALLOWED_HOSTS.append("testserver")
+
 app.add_middleware(
     TrustedHostMiddleware,
-    allowed_hosts=["127.0.0.1", "localhost", "echovault-api"],
+    allowed_hosts=_ALLOWED_HOSTS,
 )
 
 

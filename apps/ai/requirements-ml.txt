@@ -1,0 +1,10 @@
+# Heavy ML dependencies — require PyTorch
+# Install separately AFTER requirements.txt
+# Python 3.12 recommended for full compatibility (PyTorch wheels)
+#
+# Install PyTorch first (CPU-only for dev):
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+#
+# Then install these:
+openai-whisper==20231117
+TTS==0.22.0

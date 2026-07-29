@@ -13,6 +13,7 @@ os.environ["COS_ENDPOINT"] = "https://test.cos.endpoint"
 os.environ["COS_BUCKET"] = "test-bucket"
 os.environ["COS_ACCESS_KEY_ID"] = "test-key-id"
 os.environ["COS_SECRET_ACCESS_KEY"] = "test-secret"
+os.environ["APP_ENV"] = "test"
 
 from src.main import app
 
