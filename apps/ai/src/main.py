@@ -96,6 +96,31 @@ class TranscriptionRequest(BaseModel):
         return v
 
 
+# All 20 supported narration languages — Nepali is first-class
+SUPPORTED_LANGUAGES: frozenset[str] = frozenset({
+    "ne-NP",  # Nepali      — guaranteed first-class support
+    "en-US",  # English
+    "hi-IN",  # Hindi
+    "es-ES",  # Spanish
+    "fr-FR",  # French
+    "de-DE",  # German
+    "ja-JP",  # Japanese
+    "ko-KR",  # Korean
+    "zh-CN",  # Chinese (Mandarin)
+    "ar-SA",  # Arabic
+    "pt-BR",  # Portuguese (Brazilian)
+    "ru-RU",  # Russian
+    "it-IT",  # Italian
+    "tr-TR",  # Turkish
+    "vi-VN",  # Vietnamese
+    "th-TH",  # Thai
+    "bn-BD",  # Bengali
+    "ur-PK",  # Urdu
+    "sw-KE",  # Swahili
+    "id-ID",  # Indonesian
+})
+
+
 class NarrationQueueRequest(BaseModel):
     memory_id: str
     vault_id: str
@@ -104,12 +129,11 @@ class NarrationQueueRequest(BaseModel):
     @field_validator("language_code")
     @classmethod
     def validate_language_code(cls, v: str) -> str:
-        allowed = {
-            "en-US", "hi-IN", "es-ES", "fr-FR", "zh-CN", "ar-SA",
-            "ne-NP", "bn-BD", "ur-PK", "tl-PH", "vi-VN",
-        }
-        if v not in allowed:
-            raise ValueError(f"Language {v} not supported")
+        if v not in SUPPORTED_LANGUAGES:
+            raise ValueError(
+                f"Language '{v}' not supported. "
+                f"Supported: {sorted(SUPPORTED_LANGUAGES)}"
+            )
         return v
 
 

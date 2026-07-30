@@ -1,0 +1,56 @@
+{
+  "expo": {
+    "name": "EchoVault",
+    "slug": "echovault",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0d0d0d"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.echovault.mobile",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "EchoVault needs microphone access to record voice memories.",
+        "NSCameraUsageDescription": "EchoVault needs camera access to capture photos for memories.",
+        "NSPhotoLibraryUsageDescription": "EchoVault needs photo library access to attach photos to memories.",
+        "NSLocationWhenInUseUsageDescription": "EchoVault uses your location to tag where a memory happened."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0d0d0d"
+      },
+      "package": "app.echovault.mobile",
+      "permissions": [
+        "RECORD_AUDIO",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "ACCESS_FINE_LOCATION"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-av",
+        {
+          "microphonePermission": "EchoVault needs microphone access to record voice memories."
+        }
+      ]
+    ],
+    "scheme": "echovault",
+    "extra": {
+      "router": {
+        "origin": false
+      }
+    }
+  }
+}

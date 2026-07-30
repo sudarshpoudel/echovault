@@ -72,7 +72,9 @@ class TestInputValidation:
         assert res.status_code == 200
 
     def test_supported_languages_accepted(self):
-        for lang in ["en-US", "hi-IN", "ne-NP", "tl-PH"]:
+        # Test a representative sample of the 20 supported languages
+        # Nepali (ne-NP) must always be included — guaranteed first-class support
+        for lang in ["ne-NP", "en-US", "hi-IN", "es-ES", "ja-JP", "sw-KE", "id-ID"]:
             res = client.post(
                 "/narration/queue",
                 json={"memory_id": "m1", "vault_id": "v1", "language_code": lang},
