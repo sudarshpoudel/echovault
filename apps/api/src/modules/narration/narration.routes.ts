@@ -22,10 +22,15 @@ import { logger } from '../../shared/logger/index.js';
 import { config } from '../../config/index.js';
 import type { NarrationLanguage } from '@echovault/shared-types';
 
-const SUPPORTED_LANGUAGES: NarrationLanguage[] = [
-  // Tier 1 — MVP
-  'en-US', 'hi-IN', 'es-ES', 'fr-FR', 'zh-CN', 'ar-SA',
-];
+// All 20 supported languages — must stay in sync with:
+//   apps/ai/src/main.py  SUPPORTED_LANGUAGES
+//   packages/shared-types/src/index.ts  NarrationLanguage
+const SUPPORTED_LANGUAGES = new Set<string>([
+  'ne-NP', 'en-US', 'hi-IN', 'es-ES', 'fr-FR', 'de-DE',
+  'ja-JP', 'ko-KR', 'zh-CN', 'ar-SA', 'pt-BR', 'ru-RU',
+  'it-IT', 'tr-TR', 'vi-VN', 'th-TH', 'bn-BD', 'ur-PK',
+  'sw-KE', 'id-ID',
+]);
 
 export async function narrationRoutes(app: FastifyInstance): Promise<void> {
   app.addHook('onRequest', authenticate);
@@ -55,9 +60,9 @@ export async function narrationRoutes(app: FastifyInstance): Promise<void> {
         languageCode: string;
       };
 
-      if (!SUPPORTED_LANGUAGES.includes(languageCode as NarrationLanguage)) {
+      if (!SUPPORTED_LANGUAGES.has(languageCode)) {
         throw new ValidationError(
-          `Language ${languageCode} is not yet supported. Supported: ${SUPPORTED_LANGUAGES.join(', ')}`
+          `Language '${languageCode}' is not supported. Supported: ${[...SUPPORTED_LANGUAGES].sort().join(', ')}`
         );
       }
 

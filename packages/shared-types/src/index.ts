@@ -150,14 +150,32 @@ export interface PaginatedResponse<T> {
 // AI Pipeline
 // ─────────────────────────────────────────────────────────────
 
+// All 20 supported narration languages.
+// Nepali (ne-NP) is first-class — guaranteed in every release.
+// Must stay in sync with:
+//   apps/ai/src/main.py         SUPPORTED_LANGUAGES
+//   apps/api narration.routes   SUPPORTED_LANGUAGES set
 export type NarrationLanguage =
-  // Tier 1 — Full quality (MVP)
-  | 'en-US' | 'hi-IN' | 'es-ES' | 'fr-FR' | 'zh-CN' | 'ar-SA'
-  // Tier 2 — Good quality (V1)
-  | 'ne-NP' | 'bn-BD' | 'ur-PK' | 'tl-PH' | 'vi-VN'
-  | 'ko-KR' | 'ja-JP' | 'pa-IN' | 'ta-IN' | 'te-IN'
-  // Tier 3 — Beta (V2)
-  | 'sw-KE' | 'am-ET' | 'yo-NG' | 'ig-NG' | 'so-SO';
+  | 'ne-NP'   // Nepali — first-class, guaranteed
+  | 'en-US'   // English
+  | 'hi-IN'   // Hindi
+  | 'es-ES'   // Spanish
+  | 'fr-FR'   // French
+  | 'de-DE'   // German
+  | 'ja-JP'   // Japanese
+  | 'ko-KR'   // Korean
+  | 'zh-CN'   // Chinese (Mandarin)
+  | 'ar-SA'   // Arabic
+  | 'pt-BR'   // Portuguese (Brazilian)
+  | 'ru-RU'   // Russian
+  | 'it-IT'   // Italian
+  | 'tr-TR'   // Turkish
+  | 'vi-VN'   // Vietnamese
+  | 'th-TH'   // Thai
+  | 'bn-BD'   // Bengali
+  | 'ur-PK'   // Urdu
+  | 'sw-KE'   // Swahili
+  | 'id-ID';  // Indonesian
 
 export interface TranscriptionResult {
   memoryId: MemoryId;

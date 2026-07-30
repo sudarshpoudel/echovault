@@ -1,11 +1,12 @@
 /**
  * Object Storage Service
  *
- * Wraps IBM Cloud Object Storage (S3-compatible).
+ * S3-compatible object storage (MinIO locally, any S3-compatible provider in production).
  * SECURITY:
  * - All keys use a structured path: {vaultId}/{memoryId}/{mediaId}
  * - Signed URLs expire in 1 hour — no permanent public URLs
  * - Upload presigned URLs validated server-side before use
+ * - Server-side encryption (AES256) on every upload
  */
 
 import {

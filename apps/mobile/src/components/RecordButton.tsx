@@ -3,20 +3,15 @@
  * Large, obvious, designed to be used one-handed.
  */
 
-import React from 'react';
+import React, { useRef, useEffect } from 'react';
 import {
   TouchableOpacity,
   View,
   StyleSheet,
   Animated,
-  useRef,
-  useEffect,
 } from 'react-native';
 import { Colors, Radius } from '../theme';
 import type { RecordingState } from '../hooks/useAudioRecorder';
-
-// Fix: useRef and useEffect from react, not react-native
-import { useRef as useRefR, useEffect as useEffectR } from 'react';
 
 interface Props {
   state: RecordingState;
@@ -24,9 +19,9 @@ interface Props {
 }
 
 export function RecordButton({ state, onPress }: Props) {
-  const pulse = useRefR(new Animated.Value(1)).current;
+  const pulse = useRef(new Animated.Value(1)).current;
 
-  useEffectR(() => {
+  useEffect(() => {
     if (state === 'recording') {
       Animated.loop(
         Animated.sequence([
