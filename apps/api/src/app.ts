@@ -9,6 +9,11 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyHelmet from '@fastify/helmet';
 import fastifyCors from '@fastify/cors';
 import fastifyMultipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
+import { createWriteStream, mkdirSync, existsSync } from 'fs';
+import { join, dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
+import { pipeline } from 'stream/promises';
 import { config } from './config/index.js';
 import { errorHandler } from './shared/middleware/errorHandler.js';
 import { registerRateLimit } from './shared/middleware/rateLimiter.js';
@@ -18,6 +23,10 @@ import { mediaRoutes } from './modules/media/media.routes.js';
 import { narrationRoutes } from './modules/narration/narration.routes.js';
 import { familyRoutes } from './modules/family/family.routes.js';
 import { logger } from './shared/logger/index.js';
+
+// ── Dev mode local media paths ────────────────────────────────
+const __devDir = dirname(fileURLToPath(import.meta.url));
+const DEV_MEDIA_DIR = resolve(__devDir, '..', 'dev-media');
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -99,6 +108,72 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.get('/health', async (_request, reply) => {
     return reply.status(200).send({ status: 'ok', service: 'echovault-api' });
   });
+
+  // ── DEV MODE: Local media upload + serve ─────────────────
+  // NEVER active in production (isDevMode double-locks on DEV_MODE=true AND NODE_ENV≠production)
+  if (config.server.isDevMode) {
+    if (!existsSync(DEV_MEDIA_DIR)) {
+      mkdirSync(DEV_MEDIA_DIR, { recursive: true });
+      logger.info('Created dev-media directory', { path: DEV_MEDIA_DIR });
+    }
+
+    // Serve static files from dev-media/
+    await app.register(fastifyStatic, {
+      root: DEV_MEDIA_DIR,
+      prefix: '/dev-media/',
+      decorateReply: false,
+    });
+
+    // Accept direct multipart uploads to /dev-upload/:storageKey
+    // (presigned URL flow is simulated — no real S3 presign needed)
+    app.put(
+      '/dev-upload/:storageKey',
+      async (request, reply) => {
+        const { storageKey } = request.params as { storageKey: string };
+        // Decode the URI-encoded key and flatten path separators to underscores for safe local FS storage
+        const decoded = decodeURIComponent(storageKey);
+        const safeFilename = decoded.replace(/[/\\:*?"<>|]/g, '_');
+        const filePath = join(DEV_MEDIA_DIR, safeFilename);
+
+        // Ensure directory exists
+        const dir = dirname(filePath);
+        if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+
+        const writeStream = createWriteStream(filePath);
+        await pipeline(request.raw, writeStream);
+
+        logger.info('Dev media upload saved', { info: safeFilename });
+        return reply.status(200).send({ ok: true });
+      }
+    );
+
+    // Also accept POST /api/v1/media/upload — direct multipart upload in dev mode
+    // This is simpler than the presigned URL flow for dev
+    app.post(
+      '/api/v1/media/upload',
+      async (request, reply) => {
+        const data = await request.file();
+        if (!data) {
+          return reply.status(400).send({ error: 'No file uploaded' });
+        }
+
+        const memoryId = (request.body as Record<string, { value: string }>)?.memoryId?.value
+          ?? (request.query as Record<string, string>)?.memoryId
+          ?? 'unknown';
+
+        const safeFilename = `${memoryId}_${Date.now()}_${data.filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+        const filePath = join(DEV_MEDIA_DIR, safeFilename);
+
+        const writeStream = createWriteStream(filePath);
+        await pipeline(data.file, writeStream);
+
+        logger.info('Dev media direct upload saved', { memoryId, info: safeFilename });
+        return reply.status(200).send({ ok: true, filename: safeFilename });
+      }
+    );
+
+    logger.info('DEV MODE: local media upload/serve routes registered');
+  }
 
   // ── API Routes ────────────────────────────────────────────
   await app.register(vaultRoutes, { prefix: '/api/v1/vaults' });

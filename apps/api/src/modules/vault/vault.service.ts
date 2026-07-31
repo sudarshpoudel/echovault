@@ -32,8 +32,8 @@ export async function assertVaultAccess(
 
   if (!member) throw new ForbiddenError();
 
-  const roleHierarchy = { VIEWER: 0, MEMBER: 1, GUARDIAN: 2, OWNER: 3 };
-  if (roleHierarchy[member.role] < roleHierarchy[minRole]) {
+  const roleHierarchy: Record<string, number> = { VIEWER: 0, MEMBER: 1, GUARDIAN: 2, OWNER: 3 };
+  if ((roleHierarchy[member.role] ?? -1) < (roleHierarchy[minRole] ?? 0)) {
     throw new ForbiddenError();
   }
 

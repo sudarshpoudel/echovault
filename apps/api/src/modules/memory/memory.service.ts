@@ -19,7 +19,8 @@ import {
 } from '../../shared/errors/index.js';
 import { logger } from '../../shared/logger/index.js';
 import { assertVaultAccess } from '../vault/vault.service.js';
-import type { MemoryStatus } from '@prisma/client';
+// In dev mode (SQLite), Prisma enums are strings — define locally
+type MemoryStatus = 'PROCESSING' | 'READY' | 'AGE_LOCKED' | 'ARCHIVED';
 
 // ─────────────────────────────────────────────────────────────
 // Create Memory
