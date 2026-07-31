@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Clock, Mic, ImageIcon, ArrowRight, Plus } from 'lucide-react';
 import { getDevSession, getDevVaultId, clearDevSession, apiGet } from '@/lib/devSession';
+// getDevVaultId still used in useEffect — keep import
 
 interface Memory {
   id: string;
@@ -105,11 +106,6 @@ export default function DashboardPage() {
         <button onClick={handleSignOut} className="text-xs px-3 py-1.5 rounded-lg" style={{ color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
           Sign out
         </button>
-      </div>
-
-      {/* Dev mode banner */}
-      <div className="mb-6 px-4 py-2 rounded-xl text-xs" style={{ background: 'rgba(201,168,76,0.08)', color: 'var(--accent-gold)', border: '1px solid rgba(201,168,76,0.15)' }}>
-        🔧 Dev mode · Vault ID: <code className="font-mono">{getDevVaultId()}</code> · Data is real (SQLite)
       </div>
 
       {error && (

@@ -253,6 +253,11 @@ export async function listMemories(input: ListMemoriesInput) {
         transcriptAvailable: true,
         createdAt: true,
         _count: { select: { mediaItems: true } },
+        mediaItems: {
+          select: { mediaType: true },
+          where: { isCanary: false },
+          take: 1, // only need one AUDIO to know if hasAudio
+        },
       },
       orderBy: { memorizedAt: 'desc' },
       skip,
@@ -262,7 +267,13 @@ export async function listMemories(input: ListMemoriesInput) {
   ]);
 
   return {
-    items: memories,
+    items: memories.map((m) => {
+      const { mediaItems, ...rest } = m;
+      return {
+        ...rest,
+        hasAudio: (mediaItems as Array<{ mediaType: string }>).some((mi) => mi.mediaType === 'AUDIO'),
+      };
+    }),
     total,
     page,
     pageSize,

@@ -10,7 +10,7 @@ import fastifyHelmet from '@fastify/helmet';
 import fastifyCors from '@fastify/cors';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
-import { createWriteStream, mkdirSync, existsSync } from 'fs';
+import { createWriteStream, mkdirSync, existsSync, writeFileSync } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { pipeline } from 'stream/promises';
@@ -152,23 +152,66 @@ export async function buildApp(): Promise<FastifyInstance> {
     app.post(
       '/api/v1/media/upload',
       async (request, reply) => {
-        const data = await request.file();
-        if (!data) {
+        // Collect all parts — fields first, then the file
+        const fields: Record<string, string> = {};
+        let fileData: { filename: string; mimetype: string; buffer: Buffer } | null = null;
+
+        for await (const part of request.parts()) {
+          if (part.type === 'field') {
+            fields[part.fieldname] = String(part.value);
+          } else if (part.type === 'file' && !fileData) {
+            // Buffer the file content
+            const chunks: Buffer[] = [];
+            for await (const chunk of part.file) {
+              chunks.push(chunk as Buffer);
+            }
+            fileData = { filename: part.filename ?? 'recording', mimetype: part.mimetype ?? 'audio/webm', buffer: Buffer.concat(chunks) };
+          }
+        }
+
+        if (!fileData) {
           return reply.status(400).send({ error: 'No file uploaded' });
         }
 
-        const memoryId = (request.body as Record<string, { value: string }>)?.memoryId?.value
-          ?? (request.query as Record<string, string>)?.memoryId
-          ?? 'unknown';
-
-        const safeFilename = `${memoryId}_${Date.now()}_${data.filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+        const memoryId = fields['memoryId'] ?? 'unknown';
+        const safeFilename = `${memoryId}_${Date.now()}_${fileData.filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
         const filePath = join(DEV_MEDIA_DIR, safeFilename);
 
-        const writeStream = createWriteStream(filePath);
-        await pipeline(data.file, writeStream);
+        writeFileSync(filePath, fileData.buffer);
+
+        // DEV MODE: immediately mark memory as READY (no AI pipeline)
+        if (memoryId !== 'unknown') {
+          try {
+            const { prisma } = await import('./db/prisma.js');
+            await prisma.memory.update({
+              where: { id: memoryId },
+              data: {
+                status: 'READY',
+                transcriptAvailable: false,
+              },
+            });
+
+            // Also create a MediaItem record so the memory knows it has audio
+            await prisma.mediaItem.create({
+              data: {
+                memoryId,
+                mediaType: 'AUDIO',
+                storageKey: safeFilename,
+                mimeType: fileData?.mimetype ?? 'audio/webm',
+                fileSizeBytes: BigInt(0), // unknown at upload time
+                sortOrder: 0,
+              },
+            });
+
+            logger.audit('memory.ready_dev_mode', { memoryId });
+          } catch (e) {
+            // Non-fatal — memory stays in PROCESSING, user can refresh
+            logger.error('Dev mode auto-ready failed', { memoryId });
+          }
+        }
 
         logger.info('Dev media direct upload saved', { memoryId, info: safeFilename });
-        return reply.status(200).send({ ok: true, filename: safeFilename });
+        return reply.status(200).send({ ok: true, filename: safeFilename, memoryId });
       }
     );
 

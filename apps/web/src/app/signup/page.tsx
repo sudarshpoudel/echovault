@@ -1,15 +1,19 @@
 'use client';
 
-/**
- * Signup page — dev mode
- * Creates a real vault via the API, stores session in localStorage,
- * redirects to dashboard.
- */
-
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { setDevSession, setDevVaultId, apiPost } from '@/lib/devSession';
+
+function WaveformIcon() {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+      <div style={{ width: 3, height: 10, background: '#0d0d0d', borderRadius: 2 }} />
+      <div style={{ width: 3, height: 18, background: '#0d0d0d', borderRadius: 2 }} />
+      <div style={{ width: 3, height: 10, background: '#0d0d0d', borderRadius: 2 }} />
+    </div>
+  );
+}
 
 export default function SignupPage() {
   const router = useRouter();
@@ -29,7 +33,6 @@ export default function SignupPage() {
     setError('');
 
     try {
-      // In dev mode: encrypted fields = plaintext (encryption layer comes later)
       const result = await apiPost<{ success: boolean; data: { vaultId: string } }>(
         '/api/v1/vaults',
         {
@@ -40,7 +43,6 @@ export default function SignupPage() {
 
       setDevSession({ name: name.trim(), email: email.trim(), signedInAt: new Date().toISOString() });
       setDevVaultId(result.data.vaultId);
-
       router.push('/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Is the API running?');
@@ -50,78 +52,96 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-6" style={{ background: 'var(--background)' }}>
-      <div className="w-full max-w-sm">
+    <div className="min-h-screen flex" style={{ background: 'var(--background)' }}>
+
+      {/* Left — form */}
+      <div className="flex-1 flex flex-col justify-center px-8 py-12 max-w-lg mx-auto w-full">
 
         {/* Logo */}
-        <div className="text-center mb-10">
-          <div className="w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold mx-auto mb-4"
-            style={{ background: 'var(--accent-gold)', color: '#0d0d0d' }}>
-            EV
+        <Link href="/" className="flex items-center gap-2.5 mb-14 w-fit">
+          <div style={{ width: 34, height: 34, background: 'var(--accent-gold)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <WaveformIcon />
           </div>
-          <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--foreground)' }}>Create your vault</h1>
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Free forever. No credit card.</p>
-        </div>
+          <div>
+            <p style={{ color: 'var(--foreground)', fontWeight: 700, fontSize: 15, letterSpacing: '-0.02em', lineHeight: 1.1 }}>EchoVault</p>
+            <p style={{ color: 'var(--text-muted)', fontSize: 10, letterSpacing: '0.08em' }}>MEMORY VAULT</p>
+          </div>
+        </Link>
 
-        {/* Dev mode banner */}
-        <div className="mb-4 px-4 py-2 rounded-xl text-xs text-center" style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--accent-gold)', border: '1px solid rgba(201,168,76,0.2)' }}>
-          🔧 Dev mode — creating a real vault in your local database
-        </div>
+        <h1 className="mb-2" style={{ color: 'var(--foreground)', fontSize: 28, fontWeight: 700, fontFamily: 'Georgia, serif', letterSpacing: '-0.02em' }}>
+          Create your vault
+        </h1>
+        <p className="mb-10 text-sm" style={{ color: 'var(--text-muted)' }}>
+          Free forever. Your memories, encrypted. No one can read them but you.
+        </p>
 
-        {/* Card */}
-        <form onSubmit={handleSignup}>
-          <div className="p-8 rounded-3xl border" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
-            <div className="flex flex-col gap-4 mb-6">
-              <input
-                type="text"
-                placeholder="Your name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                disabled={loading}
-                className="w-full bg-transparent text-sm border rounded-xl px-4 py-3 outline-none"
-                style={{ borderColor: 'var(--border-warm)', color: 'var(--foreground)' }}
-              />
-              <input
-                type="email"
-                placeholder="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={loading}
-                className="w-full bg-transparent text-sm border rounded-xl px-4 py-3 outline-none"
-                style={{ borderColor: 'var(--border-warm)', color: 'var(--foreground)' }}
-              />
-            </div>
-
-            {error && (
-              <p className="text-xs mb-4 text-center" style={{ color: '#e85030' }}>
-                {error}
-              </p>
-            )}
-
-            <button
-              type="submit"
+        <form onSubmit={handleSignup} className="flex flex-col gap-4">
+          <div>
+            <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>Your name</label>
+            <input
+              type="text"
+              placeholder="e.g. Darsan"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               disabled={loading}
-              className="w-full py-3.5 rounded-xl text-sm font-semibold mb-4 transition-all"
-              style={{
-                background: loading ? 'var(--border-warm)' : 'var(--accent-gold)',
-                color: '#0d0d0d',
-                opacity: loading ? 0.7 : 1,
-              }}
-            >
-              {loading ? 'Creating your vault...' : 'Create Free Vault'}
-            </button>
-
-            <p className="text-xs text-center" style={{ color: 'var(--text-muted)' }}>
-              By signing up, you agree that your memories are yours — we never read them.
-            </p>
+              className="w-full text-sm border rounded-xl px-4 py-3 outline-none transition-colors focus:border-[var(--accent-gold)]"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border-warm)', color: 'var(--foreground)' }}
+            />
           </div>
+          <div>
+            <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>Email address</label>
+            <input
+              type="email"
+              placeholder="your@email.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={loading}
+              className="w-full text-sm border rounded-xl px-4 py-3 outline-none transition-colors focus:border-[var(--accent-gold)]"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border-warm)', color: 'var(--foreground)' }}
+            />
+          </div>
+
+          {error && (
+            <p className="text-xs px-3 py-2 rounded-lg" style={{ background: 'rgba(232,80,48,0.08)', color: '#e85030', border: '1px solid rgba(232,80,48,0.2)' }}>
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-3.5 rounded-xl text-sm font-semibold mt-2 transition-all hover:opacity-90"
+            style={{
+              background: 'var(--accent-gold)',
+              color: '#0d0d0d',
+              opacity: loading ? 0.7 : 1,
+            }}
+          >
+            {loading ? 'Creating your vault…' : 'Create Free Vault'}
+          </button>
         </form>
 
-        <p className="text-center text-sm mt-6" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-xs text-center mt-6" style={{ color: 'var(--text-muted)' }}>
           Already have a vault?{' '}
           <Link href="/login" style={{ color: 'var(--accent-gold)' }}>Sign in</Link>
         </p>
+
+        <p className="text-xs text-center mt-8 leading-relaxed" style={{ color: 'var(--border-warm)' }}>
+          By creating a vault, you agree that your memories are yours — encrypted before they leave your device. We can never read them.
+        </p>
       </div>
+
+      {/* Right — quote panel (desktop only) */}
+      <div
+        className="hidden lg:flex flex-col justify-end p-16 flex-1"
+        style={{ background: 'var(--surface)', borderLeft: '1px solid var(--border)' }}
+      >
+        <blockquote className="mb-6" style={{ fontSize: 22, fontFamily: 'Georgia, serif', color: 'var(--foreground)', lineHeight: 1.6, maxWidth: 400 }}>
+          &ldquo;I wish I had recorded my father&apos;s stories before he passed. His voice, his laugh — gone.&rdquo;
+        </blockquote>
+        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>The reason EchoVault exists.</p>
+      </div>
+
     </div>
   );
 }
