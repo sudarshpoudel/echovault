@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Clock, Mic, ImageIcon, ArrowRight, Plus } from 'lucide-react';
+import { Clock, Mic, ImageIcon, ArrowRight, Plus, Zap, Sparkles } from 'lucide-react';
 import { getDevSession, getDevVaultId, clearDevSession, apiGet } from '@/lib/devSession';
 import OnboardingModal, { useOnboardingState } from '@/components/OnboardingModal';
 
@@ -39,6 +39,17 @@ interface VaultResponse {
     storageUsedBytes: number;
     _count: { members: number; memories: number };
   };
+}
+
+/** Returns memories whose month+day match today — "This Day in Years Past" */
+function findThisDayMemories(memories: Memory[]): Memory[] {
+  const now = new Date();
+  const m = now.getMonth();
+  const d = now.getDate();
+  return memories.filter((mem) => {
+    const dt = new Date(mem.memorizedAt);
+    return dt.getMonth() === m && dt.getDate() === d && dt.getFullYear() !== now.getFullYear();
+  });
 }
 
 export default function DashboardPage() {
@@ -117,7 +128,7 @@ export default function DashboardPage() {
       )}
 
       {/* Quick actions */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-10">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-10">
         <Link
           href="/record"
           className="flex items-center gap-3 p-4 rounded-2xl border transition-all memory-glow"
@@ -173,7 +184,62 @@ export default function DashboardPage() {
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Invite members</p>
           </div>
         </Link>
+
+        {/* T10 — Before I Forget quick-capture button */}
+        <Link
+          href="/record?quick=1"
+          className="flex items-center gap-3 p-4 rounded-2xl border transition-all memory-glow"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border-warm)' }}
+        >
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'var(--accent-gold)' }}>
+            <Zap size={18} style={{ color: '#0d0d0d' }} />
+          </div>
+          <div>
+            <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Quick Capture</p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Before I Forget</p>
+          </div>
+        </Link>
       </div>
+
+      {/* T09 — This Day in Memory widget */}
+      {(() => {
+        const thisDayMems = findThisDayMemories(memories);
+        if (thisDayMems.length === 0) return null;
+        return (
+          <div className="mb-8 p-5 rounded-2xl border" style={{ background: 'rgba(201,168,76,0.04)', borderColor: 'var(--border-warm)' }}>
+            <div className="flex items-center gap-2 mb-4">
+              <Sparkles size={15} style={{ color: 'var(--accent-gold)' }} />
+              <span className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>On this day</span>
+              <span className="text-xs ml-auto" style={{ color: 'var(--text-muted)' }}>
+                {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}
+              </span>
+            </div>
+            <div className="flex flex-col gap-2">
+              {thisDayMems.slice(0, 3).map((m) => {
+                const year = new Date(m.memorizedAt).getFullYear();
+                const yearsAgo = new Date().getFullYear() - year;
+                return (
+                  <Link
+                    key={m.id}
+                    href={`/vault/memory/${m.id}`}
+                    className="flex items-center gap-3 p-3 rounded-xl border transition-all memory-glow"
+                    style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                  >
+                    <div className="flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center text-xs font-bold" style={{ background: 'rgba(201,168,76,0.12)', color: 'var(--accent-gold)' }}>
+                      {year}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate" style={{ color: 'var(--foreground)' }}>{m.encryptedTitle}</p>
+                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{yearsAgo} year{yearsAgo !== 1 ? 's' : ''} ago</p>
+                    </div>
+                    <Mic size={12} style={{ color: m.hasAudio ? 'var(--accent-gold)' : 'var(--border)', flexShrink: 0 }} />
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Memories */}
       <div>

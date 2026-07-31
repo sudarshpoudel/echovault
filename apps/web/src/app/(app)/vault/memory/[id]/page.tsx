@@ -11,6 +11,7 @@ import {
   Play, Pause, Globe, Calendar, ChevronLeft, Mic,
   Lock, AlertCircle, Loader2, FileText, Volume2, VolumeX,
   PenLine, Check, X, BookOpen, Trash2, Settings2, MapPin,
+  ImagePlus, Unlock,
 } from 'lucide-react';
 import Link from 'next/link';
 import { apiGet, apiPatch, apiDelete } from '@/lib/devSession';
@@ -508,13 +509,59 @@ export default function MemoryDetailPage() {
 
   const audioItem = memory.mediaItems.find((m) => m.mediaType === 'AUDIO');
   const textItem = memory.mediaItems.find((m) => m.mediaType === 'TEXT' || m.mimeType === 'text/plain');
-  const photoItems = memory.mediaItems.filter((m) => m.mediaType === 'PHOTO');
+  // T07: cover is sortOrder=-1 PHOTO; regular photos have sortOrder >= 0
+  const coverItem = memory.mediaItems.find((m) => m.mediaType === 'PHOTO' && m.sortOrder === -1);
+  const photoItems = memory.mediaItems.filter((m) => m.mediaType === 'PHOTO' && m.sortOrder !== -1);
   const year = new Date(memory.memorizedAt).getFullYear();
   const recordedYear = new Date(memory.createdAt).getFullYear();
   const existingNarration = memory.narrations.find((n) => n.languageCode === selectedLang);
 
+  async function handleCoverUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!memory) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const res = await fetch(`${API}/api/v1/memories/${memory.id}/cover`, { method: 'POST', body: formData });
+      if (res.ok) {
+        // Reload memory to refresh cover
+        const refreshed = await apiGet<{ success: boolean; data: Memory }>(`/api/v1/memories/${memory.id}`);
+        setMemory(refreshed.data);
+      }
+    } catch {
+      // Non-fatal — user can retry
+    }
+    e.target.value = '';
+  }
+
   return (
     <div className="p-6 md:p-10 max-w-3xl">
+
+      {/* T07 — Cover Image Hero */}
+      {coverItem ? (
+        <div className="relative mb-6 rounded-3xl overflow-hidden" style={{ height: 220 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`${API}/dev-media/${encodeURIComponent(coverItem.storageKey)}`}
+            alt="Memory cover"
+            className="w-full h-full object-cover"
+            crossOrigin="anonymous"
+          />
+          <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, transparent 40%, rgba(13,13,13,0.85))' }} />
+          <label className="absolute bottom-4 right-4 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs cursor-pointer font-medium"
+            style={{ background: 'rgba(13,13,13,0.7)', color: 'rgba(255,255,255,0.8)', border: '1px solid rgba(255,255,255,0.15)', backdropFilter: 'blur(8px)' }}>
+            <ImagePlus size={12} /> Change cover
+            <input type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} />
+          </label>
+        </div>
+      ) : (
+        <label className="flex items-center gap-2 mb-6 px-4 py-2.5 rounded-xl border border-dashed cursor-pointer w-fit text-xs transition-colors"
+          style={{ borderColor: 'var(--border-warm)', color: 'var(--text-muted)' }}>
+          <ImagePlus size={14} /> Add cover image
+          <input type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} />
+        </label>
+      )}
 
       {/* Back + action bar */}
       <div className="flex items-center justify-between mb-6">
@@ -680,15 +727,41 @@ export default function MemoryDetailPage() {
         </div>
       )}
 
-      {/* Time lock */}
-      <div className="flex items-start gap-3 p-4 rounded-xl border" style={{ borderColor: 'var(--border)', background: 'rgba(201,168,76,0.03)' }}>
-        <Lock size={13} style={{ color: 'var(--text-muted)', marginTop: 2 }} />
-        <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          {memory.ageLockType
-            ? `🔒 Time lock active (${memory.ageLockType}). Unlocks ${memory.ageLockDate ? new Date(memory.ageLockDate).toLocaleDateString() : 'on a future date'}.`
-            : 'Seal this memory with a time lock — hidden until a date you choose. Coming in V1.'}
-        </p>
-      </div>
+      {/* T08 — Age-Lock Badge */}
+      {memory.ageLockType ? (
+        <div className="flex items-center gap-3 p-4 rounded-2xl border mb-5"
+          style={{ borderColor: 'rgba(201,168,76,0.3)', background: 'rgba(201,168,76,0.06)' }}>
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+            style={{ background: 'rgba(201,168,76,0.15)' }}>
+            <Lock size={16} style={{ color: 'var(--accent-gold)' }} />
+          </div>
+          <div className="flex-1">
+            <p className="text-sm font-semibold" style={{ color: 'var(--accent-gold)' }}>
+              Time Lock Active — {memory.ageLockType}
+            </p>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              {memory.ageLockDate
+                ? `Unlocks on ${new Date(memory.ageLockDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`
+                : 'Unlocks on a future date or life event'}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-3 p-4 rounded-2xl border mb-5"
+          style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+            style={{ background: 'var(--surface-2)' }}>
+            <Unlock size={16} style={{ color: 'var(--text-muted)' }} />
+          </div>
+          <div className="flex-1">
+            <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>No time lock</p>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              Seal this memory — hidden until a date, age, or life event you choose.
+            </p>
+          </div>
+          <span className="text-xs px-2 py-1 rounded-full" style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--accent-gold)' }}>V1</span>
+        </div>
+      )}
 
       {/* Delete modal */}
       {showDelete && (

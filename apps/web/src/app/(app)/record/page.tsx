@@ -1,15 +1,14 @@
 /**
  * Record Memory page — three modes: Audio, Write, Upload.
- * Wired to POST /api/v1/memories and POST /api/v1/media/upload (audio/video)
- * or POST /api/v1/memories/text (written story).
+ * Supports ?quick=1 for "Before I Forget" instant-capture (T10).
  */
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Mic, Square, Upload, MapPin, Calendar, User,
-  CheckCircle, AlertCircle, PenLine, FileAudio,
+  CheckCircle, AlertCircle, PenLine, FileAudio, Zap,
 } from 'lucide-react';
 import { apiPost, getDevVaultId } from '@/lib/devSession';
 
@@ -76,13 +75,18 @@ interface CreateMemoryResponse {
 
 export default function RecordPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<RecordMode>('audio');
+  const searchParams = useSearchParams();
+  // T10: ?quick=1 → "Before I Forget" — instant-capture mode (Write tab, autofilled title)
+  const isQuickMode = searchParams?.get('quick') === '1';
+  const [mode, setMode] = useState<RecordMode>(isQuickMode ? 'text' : 'audio');
   const [state, setState] = useState<RecordState>('idle');
   const [elapsed, setElapsed] = useState(0);
   const [selectedLang, setSelectedLang] = useState('ne-NP');
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(
+    isQuickMode ? `Quick Memory — ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''
+  );
   const [person, setPerson] = useState('');
-  const [dateInput, setDateInput] = useState('');
+  const [dateInput, setDateInput] = useState(isQuickMode ? String(new Date().getFullYear()) : '');
   const [location, setLocation] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [savedMemoryId, setSavedMemoryId] = useState<string | null>(null);
@@ -273,12 +277,33 @@ export default function RecordPage() {
     <div className="p-6 md:p-10 max-w-2xl">
       {/* Header */}
       <div className="mb-7">
-        <h1 className="text-3xl font-bold mb-2" style={{ color: 'var(--foreground)' }}>
-          Add a Memory
-        </h1>
-        <p style={{ color: 'var(--text-muted)' }}>
-          Record a voice, write a story, or upload a file.
-        </p>
+        {isQuickMode ? (
+          <>
+            <div className="flex items-center gap-2 mb-2">
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'var(--accent-gold)' }}>
+                <Zap size={14} style={{ color: '#0d0d0d' }} />
+              </div>
+              <span className="text-xs font-semibold px-2 py-1 rounded-full" style={{ background: 'rgba(201,168,76,0.12)', color: 'var(--accent-gold)' }}>
+                Before I Forget
+              </span>
+            </div>
+            <h1 className="text-3xl font-bold mb-2" style={{ color: 'var(--foreground)' }}>
+              Capture it now
+            </h1>
+            <p style={{ color: 'var(--text-muted)' }}>
+              Don&apos;t overthink it — just write it down. Add details later.
+            </p>
+          </>
+        ) : (
+          <>
+            <h1 className="text-3xl font-bold mb-2" style={{ color: 'var(--foreground)' }}>
+              Add a Memory
+            </h1>
+            <p style={{ color: 'var(--text-muted)' }}>
+              Record a voice, write a story, or upload a file.
+            </p>
+          </>
+        )}
       </div>
 
       {/* Error */}

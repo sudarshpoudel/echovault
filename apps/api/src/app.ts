@@ -222,6 +222,50 @@ export async function buildApp(): Promise<FastifyInstance> {
       }
     );
 
+    // POST /api/v1/memories/:memoryId/cover — upload a cover image (dev mode)
+    // Uses sortOrder: -1 to mark as cover; replaces any existing cover.
+    app.post(
+      '/api/v1/memories/:memoryId/cover',
+      async (request, reply) => {
+        const { memoryId } = request.params as { memoryId: string };
+        let fileData: { filename: string; mimetype: string; buffer: Buffer } | null = null;
+
+        for await (const part of request.parts()) {
+          if (part.type === 'file' && !fileData) {
+            const chunks: Buffer[] = [];
+            for await (const chunk of part.file) { chunks.push(chunk as Buffer); }
+            fileData = { filename: part.filename ?? 'cover.jpg', mimetype: part.mimetype ?? 'image/jpeg', buffer: Buffer.concat(chunks) };
+          }
+        }
+
+        if (!fileData) return reply.status(400).send({ error: 'No image uploaded' });
+
+        const safeFilename = `cover_${memoryId}_${Date.now()}_${fileData.filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+        const filePath = join(DEV_MEDIA_DIR, safeFilename);
+        writeFileSync(filePath, fileData.buffer);
+
+        const { prisma } = await import('./db/prisma.js');
+
+        // Remove any existing cover (sortOrder === -1)
+        await prisma.mediaItem.deleteMany({ where: { memoryId, sortOrder: -1 } });
+
+        // Create new cover MediaItem
+        await prisma.mediaItem.create({
+          data: {
+            memoryId,
+            mediaType: 'PHOTO',
+            storageKey: safeFilename,
+            mimeType: fileData.mimetype,
+            fileSizeBytes: BigInt(fileData.buffer.length),
+            sortOrder: -1, // sentinel: this is the cover image
+          },
+        });
+
+        logger.audit('memory.cover_set', { memoryId });
+        return reply.status(200).send({ ok: true, storageKey: safeFilename });
+      }
+    );
+
     // GET /api/v1/media/text/:storageKey — return raw text content of a TEXT memory
     app.get(
       '/api/v1/media/text/:storageKey',
