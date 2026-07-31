@@ -5,12 +5,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Archive, Users, Settings, Mic, BookOpen, Map } from 'lucide-react';
+import { LayoutDashboard, Archive, Users, Settings, Mic, BookOpen, Map, FolderHeart } from 'lucide-react';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'Home' },
   { href: '/vault/timeline', icon: BookOpen, label: 'Timeline' },
   { href: '/map', icon: Map, label: 'Map' },
+  { href: '/vault/albums', icon: FolderHeart, label: 'Albums' },
   { href: '/vault', icon: Archive, label: 'Vault' },
   { href: '/family', icon: Users, label: 'Family' },
   { href: '/settings', icon: Settings, label: 'Settings' },

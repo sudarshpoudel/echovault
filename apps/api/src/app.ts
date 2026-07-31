@@ -10,7 +10,7 @@ import fastifyHelmet from '@fastify/helmet';
 import fastifyCors from '@fastify/cors';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
-import { createWriteStream, mkdirSync, existsSync, writeFileSync } from 'fs';
+import { createWriteStream, mkdirSync, existsSync, writeFileSync, readFileSync } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { pipeline } from 'stream/promises';
@@ -282,6 +282,61 @@ export async function buildApp(): Promise<FastifyInstance> {
         } catch {
           return reply.status(404).send({ error: 'Text content not found' });
         }
+      }
+    );
+
+    // T17: Secure Share Link — dev mode implementation
+    // Stores tokens in DEV_MEDIA_DIR/share-tokens.json (gitignored)
+    const SHARE_TOKENS_PATH = join(DEV_MEDIA_DIR, 'share-tokens.json');
+    function loadShareTokens(): Record<string, { memoryId: string; createdAt: string; expiresAt: string }> {
+      try { return JSON.parse(readFileSync(SHARE_TOKENS_PATH, 'utf-8')); } catch { return {}; }
+    }
+    function saveShareTokens(tokens: Record<string, { memoryId: string; createdAt: string; expiresAt: string }>) {
+      writeFileSync(SHARE_TOKENS_PATH, JSON.stringify(tokens, null, 2));
+    }
+
+    // POST /api/v1/memories/:memoryId/share — generate a 7-day share link
+    app.post(
+      '/api/v1/memories/:memoryId/share',
+      async (request, reply) => {
+        const { memoryId } = request.params as { memoryId: string };
+        const token = crypto.randomUUID().replace(/-/g, '');
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+        const tokens = loadShareTokens();
+        tokens[token] = { memoryId, createdAt: new Date().toISOString(), expiresAt };
+        saveShareTokens(tokens);
+        logger.audit('memory.share_link_created', { memoryId });
+        return reply.status(201).send({
+          ok: true,
+          shareUrl: `http://localhost:3001/share/${token}`,
+          expiresAt,
+        });
+      }
+    );
+
+    // GET /api/v1/share/:token — public endpoint, no auth required
+    app.get(
+      '/api/v1/share/:token',
+      async (request, reply) => {
+        const { token } = request.params as { token: string };
+        const tokens = loadShareTokens();
+        const record = tokens[token];
+        if (!record) return reply.status(404).send({ error: 'Share link not found or expired' });
+        if (new Date(record.expiresAt) < new Date()) {
+          return reply.status(410).send({ error: 'Share link has expired' });
+        }
+        const { prisma } = await import('./db/prisma.js');
+        const memory = await prisma.memory.findUnique({
+          where: { id: record.memoryId },
+          select: {
+            id: true,
+            encryptedTitle: true,
+            memorizedAt: true,
+            mediaItems: { select: { mediaType: true, storageKey: true, sortOrder: true, mimeType: true } },
+          },
+        });
+        if (!memory) return reply.status(404).send({ error: 'Memory not found' });
+        return reply.status(200).send({ ok: true, memory, expiresAt: record.expiresAt });
       }
     );
 

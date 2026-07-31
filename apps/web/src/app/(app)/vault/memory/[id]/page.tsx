@@ -11,7 +11,7 @@ import {
   Play, Pause, Globe, Calendar, ChevronLeft, Mic,
   Lock, AlertCircle, Loader2, FileText, Volume2, VolumeX,
   PenLine, Check, X, BookOpen, Trash2, Settings2, MapPin,
-  ImagePlus, Unlock,
+  ImagePlus, Unlock, Share2, Copy, CheckCircle2,
 } from 'lucide-react';
 import Link from 'next/link';
 import { apiGet, apiPatch, apiDelete } from '@/lib/devSession';
@@ -516,6 +516,10 @@ export default function MemoryDetailPage() {
   const [showDelete, setShowDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
+  // T17: share link state
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
 
   useEffect(() => {
     if (!memoryId) return;
@@ -531,6 +535,25 @@ export default function MemoryDetailPage() {
   const handleDetailsSave = useCallback((updated: Partial<Memory>) => {
     if (memory) setMemory({ ...memory, ...updated });
   }, [memory]);
+
+  async function handleShare() {
+    if (!memory) return;
+    setSharing(true);
+    try {
+      const res = await fetch(`${API}/api/v1/memories/${memory.id}/share`, { method: 'POST' });
+      const data = await res.json() as { shareUrl?: string };
+      if (data.shareUrl) {
+        setShareUrl(data.shareUrl);
+        await navigator.clipboard.writeText(data.shareUrl).catch(() => {/* clipboard may not be available */});
+        setShareCopied(true);
+        setTimeout(() => setShareCopied(false), 3000);
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      setSharing(false);
+    }
+  }
 
   async function handleDelete() {
     if (!memory) return;
@@ -639,6 +662,17 @@ export default function MemoryDetailPage() {
           >
             <Settings2 size={13} /> Edit
           </button>
+          {/* T17 — Share button */}
+          <button
+            onClick={handleShare}
+            disabled={sharing}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border transition-colors"
+            style={{ borderColor: 'var(--border)', color: shareCopied ? '#4caf72' : 'var(--text-muted)', background: 'var(--surface)' }}
+            title="Create share link"
+          >
+            {shareCopied ? <CheckCircle2 size={13} /> : <Share2 size={13} />}
+            {shareCopied ? 'Copied!' : sharing ? 'Sharing…' : 'Share'}
+          </button>
           <button
             onClick={() => setShowDelete(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border transition-colors"
@@ -650,6 +684,24 @@ export default function MemoryDetailPage() {
           </button>
         </div>
       </div>
+
+      {/* T17 — Share URL banner */}
+      {shareUrl && (
+        <div className="mb-5 flex items-center gap-3 px-4 py-3 rounded-xl border" style={{ background: 'rgba(76,175,114,0.06)', borderColor: 'rgba(76,175,114,0.25)' }}>
+          <CheckCircle2 size={14} style={{ color: '#4caf72', flexShrink: 0 }} />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium mb-0.5" style={{ color: '#4caf72' }}>Share link created — valid for 7 days</p>
+            <p className="text-xs font-mono truncate" style={{ color: 'var(--text-muted)' }}>{shareUrl}</p>
+          </div>
+          <button
+            onClick={() => { navigator.clipboard.writeText(shareUrl).catch(() => {}); setShareCopied(true); setTimeout(() => setShareCopied(false), 2000); }}
+            className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs border flex-shrink-0"
+            style={{ borderColor: 'rgba(76,175,114,0.3)', color: '#4caf72' }}
+          >
+            <Copy size={11} /> {shareCopied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+      )}
 
       {/* Error banner */}
       {error && (

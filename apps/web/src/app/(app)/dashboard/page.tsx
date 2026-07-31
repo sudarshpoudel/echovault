@@ -4,10 +4,10 @@
  * Dashboard — real data from API, dev mode
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Clock, Mic, ImageIcon, ArrowRight, Plus, Zap, Sparkles } from 'lucide-react';
+import { Clock, Mic, ImageIcon, ArrowRight, Plus, Zap, Sparkles, AlertTriangle } from 'lucide-react';
 import { getDevSession, getDevVaultId, clearDevSession, apiGet } from '@/lib/devSession';
 import OnboardingModal, { useOnboardingState } from '@/components/OnboardingModal';
 
@@ -41,6 +41,23 @@ interface VaultResponse {
   };
 }
 
+/**
+ * T16 — Memory Gap Detector
+ * Finds decades/years with no memories and surfaces them as gentle nudges.
+ */
+function detectMemoryGaps(memories: Memory[]): { decade: string; decadeStart: number }[] {
+  if (memories.length === 0) return [];
+  const years = memories.map((m) => new Date(m.memorizedAt).getFullYear());
+  const minYear = Math.min(...years);
+  const maxYear = Math.max(...years);
+  const coveredDecades = new Set(years.map((y) => Math.floor(y / 10) * 10));
+  const gaps: { decade: string; decadeStart: number }[] = [];
+  for (let d = Math.floor(minYear / 10) * 10; d <= Math.floor(maxYear / 10) * 10; d += 10) {
+    if (!coveredDecades.has(d)) gaps.push({ decade: `${d}s`, decadeStart: d });
+  }
+  return gaps.slice(0, 3); // show at most 3 gap nudges
+}
+
 /** Returns memories whose month+day match today — "This Day in Years Past" */
 function findThisDayMemories(memories: Memory[]): Memory[] {
   const now = new Date();
@@ -60,6 +77,9 @@ export default function DashboardPage() {
   const [vault, setVault] = useState<VaultResponse['data'] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  // T16: memoized gap detection (only runs when memories change)
+  const memoryGaps = useMemo(() => detectMemoryGaps(memories), [memories]);
 
   useEffect(() => {
     const s = getDevSession();
@@ -240,6 +260,33 @@ export default function DashboardPage() {
           </div>
         );
       })()}
+
+      {/* T16 — Memory Gap Detector */}
+      {memoryGaps.length > 0 && (
+        <div className="mb-8 p-5 rounded-2xl border" style={{ background: 'rgba(232,80,48,0.03)', borderColor: 'rgba(232,80,48,0.15)' }}>
+          <div className="flex items-center gap-2 mb-3">
+            <AlertTriangle size={14} style={{ color: '#e85030' }} />
+            <span className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Memory Gaps Detected</span>
+          </div>
+          <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>
+            These decades have no memories yet. Every decade holds stories worth keeping.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {memoryGaps.map((gap) => (
+              <Link
+                key={gap.decadeStart}
+                href={`/record?dateInput=${gap.decadeStart}`}
+                className="flex items-center gap-2 px-3 py-2 rounded-xl border text-xs transition-colors"
+                style={{ borderColor: 'rgba(232,80,48,0.2)', color: 'var(--foreground)', background: 'rgba(232,80,48,0.04)' }}
+              >
+                <span className="font-bold" style={{ color: '#e85030' }}>{gap.decade}</span>
+                <span style={{ color: 'var(--text-muted)' }}>— no memories</span>
+                <span style={{ color: 'var(--accent-gold)' }}>+ Record →</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Memories */}
       <div>
