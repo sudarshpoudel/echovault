@@ -1,57 +1,122 @@
+'use client';
+
 /**
- * Dashboard — the home view after login.
- * Shows recent memories, family vault summary, and quick record button.
+ * Dashboard — real data from API, dev mode
  */
 
-import { Clock, Mic, Image, ArrowRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Clock, Mic, ImageIcon, ArrowRight, Plus } from 'lucide-react';
+import { getDevSession, getDevVaultId, clearDevSession, apiGet } from '@/lib/devSession';
 
-// Placeholder data (will be replaced with API calls)
-const recentMemories = [
-  {
-    id: '1',
-    title: 'Dad talking about his first job in Kathmandu',
-    person: 'Dad',
-    year: '1987',
-    location: 'Kathmandu, Nepal',
-    type: 'audio',
-    duration: '4m 32s',
-    hasPhoto: true,
-  },
-  {
-    id: '2',
-    title: "Mom's story about the 1990 revolution",
-    person: 'Mom',
-    year: '1990',
-    location: 'Bhaktapur, Nepal',
-    type: 'audio',
-    duration: '12m 18s',
-    hasPhoto: false,
-  },
-  {
-    id: '3',
-    title: 'Family trip to Pokhara',
-    person: 'Family',
-    year: '2003',
-    location: 'Pokhara, Nepal',
-    type: 'photo',
-    hasPhoto: true,
-  },
-];
+interface Memory {
+  id: string;
+  encryptedTitle: string;
+  memorizedAt: string;
+  status: string;
+  transcriptAvailable: boolean;
+}
+
+interface MemoryListResponse {
+  success: boolean;
+  data: {
+    items: Memory[];
+    total: number;
+    page: number;
+    pageSize: number;
+    hasNextPage: boolean;
+  };
+}
+
+interface VaultResponse {
+  success: boolean;
+  data: {
+    id: string;
+    encryptedName: string;
+    storageUsedBytes: number;
+    _count: { members: number; memories: number };
+  };
+}
 
 export default function DashboardPage() {
+  const router = useRouter();
+  const [session, setSession] = useState<{ name: string } | null>(null);
+  const [memories, setMemories] = useState<Memory[]>([]);
+  const [vault, setVault] = useState<VaultResponse['data'] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const s = getDevSession();
+    const vaultId = getDevVaultId();
+
+    if (!s || !vaultId) {
+      router.push('/signup');
+      return;
+    }
+
+    setSession(s);
+
+    async function load() {
+      try {
+        const [vaultRes, memoriesRes] = await Promise.all([
+          apiGet<VaultResponse>(`/api/v1/vaults/${vaultId}`),
+          apiGet<MemoryListResponse>(`/api/v1/memories?vaultId=${vaultId}&pageSize=10`),
+        ]);
+        setVault(vaultRes.data);
+        setMemories(memoriesRes.data.items);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load vault data');
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, [router]);
+
+  function handleSignOut() {
+    clearDevSession();
+    router.push('/');
+  }
+
+  if (loading) {
+    return (
+      <div className="p-10 flex items-center gap-3" style={{ color: 'var(--text-muted)' }}>
+        <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+        Loading your vault...
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 md:p-10 max-w-4xl">
 
       {/* Header */}
-      <div className="mb-10">
-        <h1 className="text-3xl font-bold mb-2" style={{ color: 'var(--foreground)' }}>
-          Good evening, Darsan
-        </h1>
-        <p className="text-base" style={{ color: 'var(--text-muted)' }}>
-          3 memories waiting to be narrated · 1 family vault
-        </p>
+      <div className="flex items-start justify-between mb-8">
+        <div>
+          <h1 className="text-3xl font-bold mb-1" style={{ color: 'var(--foreground)', fontFamily: 'Georgia, serif' }}>
+            Welcome, {session?.name} 👋
+          </h1>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>
+            {vault ? `${vault._count.memories} memor${vault._count.memories === 1 ? 'y' : 'ies'} · ${vault._count.members} member${vault._count.members === 1 ? '' : 's'}` : 'Your vault is ready'}
+          </p>
+        </div>
+        <button onClick={handleSignOut} className="text-xs px-3 py-1.5 rounded-lg" style={{ color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+          Sign out
+        </button>
       </div>
+
+      {/* Dev mode banner */}
+      <div className="mb-6 px-4 py-2 rounded-xl text-xs" style={{ background: 'rgba(201,168,76,0.08)', color: 'var(--accent-gold)', border: '1px solid rgba(201,168,76,0.15)' }}>
+        🔧 Dev mode · Vault ID: <code className="font-mono">{getDevVaultId()}</code> · Data is real (SQLite)
+      </div>
+
+      {error && (
+        <div className="mb-6 px-4 py-3 rounded-xl text-sm" style={{ background: 'rgba(232,80,48,0.08)', color: '#e85030', border: '1px solid rgba(232,80,48,0.2)' }}>
+          ⚠️ {error}
+        </div>
+      )}
 
       {/* Quick actions */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
@@ -70,20 +135,6 @@ export default function DashboardPage() {
         </Link>
 
         <Link
-          href="/vault/upload"
-          className="flex items-center gap-4 p-5 rounded-2xl border transition-all memory-glow"
-          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-        >
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: 'rgba(201,168,76,0.12)' }}>
-            <Image size={20} style={{ color: 'var(--accent-gold)' }} />
-          </div>
-          <div>
-            <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Upload Photos</p>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Add to a memory</p>
-          </div>
-        </Link>
-
-        <Link
           href="/vault/timeline"
           className="flex items-center gap-4 p-5 rounded-2xl border transition-all memory-glow"
           style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -96,66 +147,81 @@ export default function DashboardPage() {
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Browse all memories</p>
           </div>
         </Link>
+
+        <div
+          className="flex items-center gap-4 p-5 rounded-2xl border"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)', opacity: 0.5 }}
+        >
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: 'rgba(201,168,76,0.12)' }}>
+            <ImageIcon size={20} style={{ color: 'var(--accent-gold)' }} />
+          </div>
+          <div>
+            <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Upload Photos</p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Coming soon</p>
+          </div>
+        </div>
       </div>
 
-      {/* Recent memories */}
+      {/* Memories */}
       <div>
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-lg font-semibold" style={{ color: 'var(--foreground)' }}>
-            Recent Memories
+            Your Memories
           </h2>
-          <Link
-            href="/vault/timeline"
-            className="flex items-center gap-1 text-sm transition-colors"
-            style={{ color: 'var(--accent-gold)' }}
-          >
+          <Link href="/vault/timeline" className="flex items-center gap-1 text-sm" style={{ color: 'var(--accent-gold)' }}>
             View all <ArrowRight size={14} />
           </Link>
         </div>
 
-        <div className="flex flex-col gap-3">
-          {recentMemories.map((memory) => (
+        {memories.length === 0 ? (
+          <div className="text-center py-16 rounded-2xl border" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+            <div className="text-4xl mb-4">🎙</div>
+            <p className="text-base font-medium mb-2" style={{ color: 'var(--foreground)' }}>No memories yet</p>
+            <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>
+              Record the first story — your parent&apos;s voice, a childhood memory, a moment worth keeping.
+            </p>
             <Link
-              key={memory.id}
-              href={`/vault/memory/${memory.id}`}
-              className="flex items-start gap-4 p-5 rounded-2xl border transition-all memory-glow"
-              style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+              href="/record"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-medium"
+              style={{ background: 'var(--accent-gold)', color: '#0d0d0d' }}
             >
-              {/* Year badge */}
-              <div className="flex-shrink-0 w-14 h-14 rounded-xl flex items-center justify-center border text-xs font-bold" style={{ borderColor: 'var(--border-warm)', color: 'var(--accent-gold)', background: 'rgba(201,168,76,0.06)' }}>
-                {memory.year}
-              </div>
-
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium mb-1 truncate" style={{ color: 'var(--foreground)' }}>
-                  {memory.title}
-                </p>
-                <div className="flex items-center gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  <span>{memory.person}</span>
-                  <span>·</span>
-                  <span>{memory.location}</span>
-                  {memory.duration && (
-                    <>
-                      <span>·</span>
-                      <span>{memory.duration}</span>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex-shrink-0 flex items-center gap-2">
-                {memory.type === 'audio' && (
-                  <Mic size={14} style={{ color: 'var(--text-muted)' }} />
-                )}
-                {memory.hasPhoto && (
-                  <Image size={14} style={{ color: 'var(--text-muted)' }} />
-                )}
-              </div>
+              <Plus size={16} /> Record First Memory
             </Link>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {memories.map((memory) => {
+              const year = new Date(memory.memorizedAt).getFullYear();
+              return (
+                <Link
+                  key={memory.id}
+                  href={`/vault/memory/${memory.id}`}
+                  className="flex items-start gap-4 p-5 rounded-2xl border transition-all memory-glow"
+                  style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                >
+                  <div className="flex-shrink-0 w-14 h-14 rounded-xl flex items-center justify-center border text-xs font-bold"
+                    style={{ borderColor: 'var(--border-warm)', color: 'var(--accent-gold)', background: 'rgba(201,168,76,0.06)' }}>
+                    {year}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium mb-1 truncate" style={{ color: 'var(--foreground)' }}>
+                      {memory.encryptedTitle}
+                    </p>
+                    <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <span className="px-2 py-0.5 rounded-full text-xs"
+                        style={{ background: memory.status === 'READY' ? 'rgba(76,175,114,0.1)' : 'rgba(201,168,76,0.1)', color: memory.status === 'READY' ? '#4caf72' : 'var(--accent-gold)' }}>
+                        {memory.status === 'READY' ? 'Ready' : memory.status === 'PROCESSING' ? 'Processing...' : memory.status}
+                      </span>
+                      {memory.transcriptAvailable && <span>· Transcript available</span>}
+                    </div>
+                  </div>
+                  <Mic size={14} style={{ color: 'var(--text-muted)', flexShrink: 0, marginTop: 4 }} />
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </div>
-
     </div>
   );
 }
