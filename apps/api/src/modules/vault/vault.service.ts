@@ -22,9 +22,22 @@ import { logger } from '../../shared/logger/index.js';
 
 export async function assertVaultAccess(
   vaultId: string,
-  userId: string,
+  keycloakOrDbUserId: string,
   minRole: 'VIEWER' | 'MEMBER' | 'GUARDIAN' | 'OWNER' = 'VIEWER'
 ): Promise<{ vaultId: string; userId: string; role: string }> {
+  // userId from request.user is always the Keycloak ID (sub claim).
+  // VaultMember.userId is the internal DB user ID (CUID).
+  // Resolve Keycloak ID → DB user ID before the membership check.
+  const dbUser = await prisma.user.findUnique({
+    where: { keycloakId: keycloakOrDbUserId },
+    select: { id: true },
+  });
+
+  // If we can't find the user at all, treat as forbidden (no info leakage)
+  if (!dbUser) throw new ForbiddenError();
+
+  const userId = dbUser.id;
+
   const member = await prisma.vaultMember.findUnique({
     where: { vaultId_userId: { vaultId, userId } },
     select: { role: true, vaultId: true, userId: true },
@@ -105,7 +118,13 @@ export async function getVault(vaultId: string, requestingUserId: string) {
   });
 
   if (!vault) throw new NotFoundError('Vault');
-  return vault;
+
+  // BigInt is not JSON-serializable — convert to Number for the response
+  // Max safe integer is ~9 petabytes which is well beyond any vault limit
+  return {
+    ...vault,
+    storageUsedBytes: Number(vault.storageUsedBytes),
+  };
 }
 
 // ─────────────────────────────────────────────────────────────

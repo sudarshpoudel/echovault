@@ -44,7 +44,8 @@ export interface CreateMemoryInput {
 }
 
 export async function createMemory(input: CreateMemoryInput): Promise<{ memoryId: string }> {
-  await assertVaultAccess(input.vaultId, input.createdByUserId, 'MEMBER');
+  // assertVaultAccess resolves Keycloak ID → DB user ID and returns it
+  const { userId: dbUserId } = await assertVaultAccess(input.vaultId, input.createdByUserId, 'MEMBER');
 
   // Check bereavement mode — new memories allowed but logged
   const vault = await prisma.vault.findUnique({
@@ -54,7 +55,7 @@ export async function createMemory(input: CreateMemoryInput): Promise<{ memoryId
   if (vault?.isInBereavementMode) {
     logger.info('Memory created in bereavement mode vault', {
       vaultId: input.vaultId,
-      userId: input.createdByUserId,
+      userId: dbUserId,
     });
   }
 
@@ -90,7 +91,7 @@ export async function createMemory(input: CreateMemoryInput): Promise<{ memoryId
   const memory = await prisma.memory.create({
     data: {
       vaultId: input.vaultId,
-      createdByUserId: input.createdByUserId,
+      createdByUserId: dbUserId,
       encryptedTitle: input.encryptedTitle,
       isTitleAiGenerated: false,
       memorizedAt: new Date(input.memorizedAt),
@@ -110,7 +111,7 @@ export async function createMemory(input: CreateMemoryInput): Promise<{ memoryId
   logger.audit('memory.created', {
     memoryId: memory.id,
     vaultId: input.vaultId,
-    userId: input.createdByUserId,
+    userId: dbUserId,
   });
 
   return { memoryId: memory.id };
