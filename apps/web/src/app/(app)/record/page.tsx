@@ -49,6 +49,84 @@ const TEXT_PROMPTS = [
   'A lesson they passed down…',
 ];
 
+// T14 — Ask Your Family prompt library
+const FAMILY_PROMPTS: { category: string; emoji: string; questions: string[] }[] = [
+  {
+    category: 'Childhood',
+    emoji: '🧒',
+    questions: [
+      'What did your house look like when you were growing up?',
+      'Who was your best friend as a child and what did you do together?',
+      'What was your favourite meal your mother cooked?',
+      'What games did you play outside as a child?',
+      'What was school like for you? Who was your favourite teacher?',
+      'What did you want to be when you grew up?',
+      'What is the earliest memory you have?',
+    ],
+  },
+  {
+    category: 'Family',
+    emoji: '👨‍👩‍👧',
+    questions: [
+      'How did you and your partner first meet?',
+      'What was your wedding day like?',
+      'What were you feeling when you became a parent for the first time?',
+      'What did your parents teach you about life?',
+      'Tell me about your grandparents — where did they come from?',
+      'What family traditions did you keep from your parents?',
+      'Was there a moment that brought the family together?',
+    ],
+  },
+  {
+    category: 'Heritage',
+    emoji: '🌍',
+    questions: [
+      'Why did your family leave their home country?',
+      'What was the journey to a new country like?',
+      'What do you miss most about where you grew up?',
+      'What traditions or festivals did your family always celebrate?',
+      'What language did your grandparents speak at home?',
+      'What stories were passed down in your family?',
+      'What cultural foods, songs, or customs do you want to preserve?',
+    ],
+  },
+  {
+    category: 'Life',
+    emoji: '⭐',
+    questions: [
+      'What is the proudest moment of your life?',
+      'What is the hardest thing you have ever been through?',
+      'What decision changed the course of your life?',
+      'What do you wish you had known at 20?',
+      'What has brought you the most joy?',
+      'If you could go back to one day, which would it be?',
+      'What do you most want your grandchildren to know about you?',
+    ],
+  },
+  {
+    category: 'Work',
+    emoji: '💼',
+    questions: [
+      'What was your first job and what did you learn from it?',
+      'What was the most meaningful work you ever did?',
+      'Tell me about a colleague or boss who changed how you saw things.',
+      'What sacrifice did you make for your career?',
+      'What work are you most proud of?',
+    ],
+  },
+  {
+    category: 'Places',
+    emoji: '📍',
+    questions: [
+      'What place do you love most in the world?',
+      'Tell me about your childhood home — describe every room.',
+      'What was a journey or trip that stayed with you?',
+      'What place do you dream of going back to?',
+      'Which place shaped who you are?',
+    ],
+  },
+];
+
 function parseDateInput(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return new Date().toISOString();
@@ -104,6 +182,13 @@ export default function RecordPage() {
 
   // Upload mode
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+
+  // T12: photo attachments during memory creation
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
+
+  // T14: Ask Your Family panel
+  const [showPrompts, setShowPrompts] = useState(false);
+  const [promptCategory, setPromptCategory] = useState(0);
 
   useEffect(() => {
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
@@ -239,6 +324,20 @@ export default function RecordPage() {
           } catch (uploadErr) {
             console.warn('Upload error (non-fatal):', uploadErr);
           }
+        }
+      }
+
+      // T12: upload attached photos (non-fatal — memory row already exists)
+      for (const photoFile of photoFiles) {
+        const fd = new FormData();
+        fd.append('file', photoFile);
+        fd.append('memoryId', memoryId);
+        fd.append('vaultId', vaultId);
+        fd.append('mediaType', 'PHOTO');
+        try {
+          await fetch('http://localhost:3000/api/v1/media/upload', { method: 'POST', body: fd });
+        } catch {
+          // Non-fatal
         }
       }
 
@@ -495,6 +594,69 @@ export default function RecordPage() {
         </label>
       )}
 
+      {/* T14 — Ask Your Family prompt library */}
+      <div className="rounded-2xl border mb-6 overflow-hidden" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+        <button
+          onClick={() => setShowPrompts(!showPrompts)}
+          className="w-full flex items-center justify-between px-5 py-4 text-sm font-semibold transition-colors"
+          style={{ color: 'var(--foreground)' }}
+        >
+          <span className="flex items-center gap-2">
+            <span>💬</span> Ask Your Family
+            <span className="text-xs font-normal ml-1" style={{ color: 'var(--text-muted)' }}>
+              {FAMILY_PROMPTS.reduce((acc, c) => acc + c.questions.length, 0)}+ questions to spark stories
+            </span>
+          </span>
+          <span style={{ color: 'var(--text-muted)', transform: showPrompts ? 'rotate(180deg)' : undefined, display: 'inline-block', transition: 'transform 0.2s' }}>▾</span>
+        </button>
+
+        {showPrompts && (
+          <div className="border-t px-5 pb-5" style={{ borderColor: 'var(--border)' }}>
+            {/* Category tabs */}
+            <div className="flex flex-wrap gap-1.5 pt-4 mb-4">
+              {FAMILY_PROMPTS.map((cat, i) => (
+                <button
+                  key={cat.category}
+                  onClick={() => setPromptCategory(i)}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs border transition-colors"
+                  style={{
+                    borderColor: promptCategory === i ? 'var(--accent-gold)' : 'var(--border)',
+                    color: promptCategory === i ? 'var(--accent-gold)' : 'var(--text-muted)',
+                    background: promptCategory === i ? 'rgba(201,168,76,0.08)' : 'transparent',
+                  }}
+                >
+                  {cat.emoji} {cat.category}
+                </button>
+              ))}
+            </div>
+
+            {/* Questions */}
+            <div className="flex flex-col gap-2">
+              {FAMILY_PROMPTS[promptCategory].questions.map((q) => (
+                <button
+                  key={q}
+                  onClick={() => {
+                    // In Write mode: prepend the question as context. In audio/upload: copy to title field.
+                    if (mode === 'text') {
+                      const prefix = `Q: ${q}\n\nA: `;
+                      setStoryText(storyText ? storyText + '\n\n' + prefix : prefix);
+                      if ((storyText + prefix).length >= 10) setState('recorded');
+                    } else {
+                      setTitle(q.replace(/\?$/, ''));
+                    }
+                    setShowPrompts(false);
+                  }}
+                  className="text-left text-sm px-4 py-3 rounded-xl border transition-all memory-glow"
+                  style={{ borderColor: 'var(--border)', color: 'var(--foreground)', background: 'var(--surface-2)' }}
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* ── Memory Details ─────────────────────────────────── */}
       <div className="rounded-2xl border p-6" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
         <h3 className="text-base font-semibold mb-5" style={{ color: 'var(--foreground)' }}>Memory Details</h3>
@@ -572,16 +734,49 @@ export default function RecordPage() {
             </select>
           </div>
 
-          {/* Photo attach */}
-          <label
-            className="flex items-center gap-3 p-3 rounded-xl border border-dashed cursor-not-allowed mt-1"
-            style={{ borderColor: 'var(--border-warm)', color: 'var(--text-muted)', opacity: 0.5 }}
-            title="Photo upload coming in V1"
-          >
-            <Upload size={14} />
-            <span className="text-xs">Attach photos to this memory (V1)</span>
-            <input type="file" accept="image/*" multiple className="hidden" disabled />
-          </label>
+          {/* T12 — Photo attach (real) */}
+          <div className="mt-1">
+            <label
+              className="flex items-center gap-3 p-3 rounded-xl border border-dashed cursor-pointer transition-colors"
+              style={{ borderColor: photoFiles.length > 0 ? 'var(--accent-gold)' : 'var(--border-warm)', color: photoFiles.length > 0 ? 'var(--accent-gold)' : 'var(--text-muted)' }}
+            >
+              <Upload size={14} />
+              <span className="text-xs">
+                {photoFiles.length > 0 ? `${photoFiles.length} photo${photoFiles.length > 1 ? 's' : ''} selected` : 'Attach photos to this memory'}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  setPhotoFiles((prev) => [...prev, ...files].slice(0, 20)); // max 20 photos
+                }}
+              />
+            </label>
+            {photoFiles.length > 0 && (
+              <div className="flex flex-wrap gap-2 mt-2">
+                {photoFiles.map((f, i) => (
+                  <div key={i} className="relative group">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={URL.createObjectURL(f)}
+                      alt={f.name}
+                      className="w-14 h-14 rounded-lg object-cover border"
+                      style={{ borderColor: 'var(--border)' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPhotoFiles((prev) => prev.filter((_, j) => j !== i))}
+                      className="absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-xs"
+                      style={{ background: '#e85030', color: '#fff' }}
+                    >×</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Save button */}

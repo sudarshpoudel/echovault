@@ -73,7 +73,15 @@ function formatTime(secs: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-// ── Audio Player ────────────────────────────────────────────────
+// T11: chapters every CHAPTER_INTERVAL_S seconds when recording is long enough
+const CHAPTER_INTERVAL_S = 300; // 5 minutes
+const MIN_DURATION_FOR_CHAPTERS = 360; // 6 minutes before showing chapter markers
+
+// T13: available playback speeds
+const SPEEDS = [0.75, 1, 1.25, 1.5] as const;
+type Speed = typeof SPEEDS[number];
+
+// ── Audio Player (T11 chapters + T13 speed) ──────────────────────
 function AudioPlayer({ storageKey }: { storageKey: string }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -82,6 +90,7 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
   const [duration, setDuration] = useState(0);
   const [muted, setMuted] = useState(false);
   const [audioError, setAudioError] = useState('');
+  const [speed, setSpeed] = useState<Speed>(1); // T13
 
   const audioUrl = `${API}/dev-media/${encodeURIComponent(storageKey)}`;
 
@@ -107,6 +116,11 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
     };
   }, []);
 
+  // T13: sync playback rate when speed state changes
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.playbackRate = speed;
+  }, [speed]);
+
   function togglePlay() {
     const audio = audioRef.current;
     if (!audio) return;
@@ -121,6 +135,21 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
     audio.currentTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * audio.duration;
   }
 
+  function cycleSpeed() {
+    const idx = SPEEDS.indexOf(speed);
+    setSpeed(SPEEDS[(idx + 1) % SPEEDS.length]);
+  }
+
+  // T11: chapter tick positions as percentage values
+  const chapterMarkers: number[] = [];
+  if (duration >= MIN_DURATION_FOR_CHAPTERS) {
+    let t = CHAPTER_INTERVAL_S;
+    while (t < duration) {
+      chapterMarkers.push((t / duration) * 100);
+      t += CHAPTER_INTERVAL_S;
+    }
+  }
+
   return (
     <div className="p-5 rounded-2xl border" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
@@ -133,6 +162,19 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
       {audioError && (
         <p className="text-xs px-3 py-2 rounded-lg mb-3" style={{ background: 'rgba(232,80,48,0.08)', color: '#e85030' }}>{audioError}</p>
       )}
+
+      {/* T11: chapter label above scrubber */}
+      {chapterMarkers.length > 0 && (
+        <div className="flex items-center gap-1.5 mb-2">
+          <BookOpen size={11} style={{ color: 'var(--text-muted)' }} />
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            {chapterMarkers.length + 1} chapters ·{' '}
+            Chapter {Math.floor(currentTime / CHAPTER_INTERVAL_S) + 1}
+          </span>
+        </div>
+      )}
+
+      {/* Scrubber with T11 chapter markers */}
       <div className="relative h-8 mb-4 cursor-pointer rounded-lg overflow-hidden" style={{ background: 'var(--border)' }} onClick={seek}>
         <div className="absolute inset-y-0 left-0" style={{ width: `${progress}%`, background: 'rgba(201,168,76,0.25)' }} />
         <div className="absolute inset-0 flex items-center justify-center gap-px px-2">
@@ -140,16 +182,35 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
             <div key={i} style={{ width: 2, height: `${4 + Math.sin(i * 0.7) * 8 + (i % 5) * 1.2}px`, background: (i / 55) * 100 < progress ? 'var(--accent-gold)' : 'var(--border-warm)', borderRadius: 1, flexShrink: 0 }} />
           ))}
         </div>
+        {/* T11: chapter tick marks */}
+        {chapterMarkers.map((pct) => (
+          <div
+            key={pct}
+            className="absolute top-0 bottom-0 w-px"
+            style={{ left: `${pct}%`, background: 'rgba(201,168,76,0.6)', zIndex: 2 }}
+            title={`Chapter at ${formatTime((pct / 100) * duration)}`}
+          />
+        ))}
         {progress > 0 && progress < 100 && (
-          <div className="absolute top-0 bottom-0 w-0.5" style={{ left: `${progress}%`, background: 'var(--accent-gold)', transform: 'translateX(-50%)' }} />
+          <div className="absolute top-0 bottom-0 w-0.5" style={{ left: `${progress}%`, background: 'var(--accent-gold)', transform: 'translateX(-50%)', zIndex: 3 }} />
         )}
       </div>
+
       <div className="flex items-center gap-3">
         <button onClick={togglePlay} className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:scale-105 flex-shrink-0" style={{ background: 'var(--accent-gold)' }}>
           {playing ? <Pause size={16} fill="#0d0d0d" stroke="none" /> : <Play size={16} fill="#0d0d0d" stroke="none" style={{ marginLeft: 2 }} />}
         </button>
         <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)', minWidth: 36 }}>{formatTime(currentTime)}</span>
         <div className="flex-1" />
+        {/* T13: speed control */}
+        <button
+          onClick={cycleSpeed}
+          className="px-2 py-1 rounded-lg text-xs font-mono font-semibold transition-colors"
+          style={{ color: speed !== 1 ? 'var(--accent-gold)' : 'var(--text-muted)', background: speed !== 1 ? 'rgba(201,168,76,0.1)' : 'transparent', border: '1px solid var(--border)' }}
+          title="Cycle playback speed"
+        >
+          {speed}×
+        </button>
         <button onClick={() => setMuted(!muted)} className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ color: muted ? '#e85030' : 'var(--text-muted)' }}>
           {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
         </button>
