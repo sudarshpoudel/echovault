@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Shield, Bell, Download, Trash2, Lock, Globe, Sun, Moon, LogOut } from 'lucide-react';
+import { Shield, Bell, Download, Trash2, Lock, Globe, Sun, Moon, LogOut, UserCheck, HeartHandshake, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { clearDevSession, getDevSession, getDevVaultId } from '@/lib/devSession';
 
 type Theme = 'dark' | 'light';
@@ -26,6 +26,14 @@ export default function SettingsPage() {
   const [session, setSession] = useState<{ name: string; email: string } | null>(null);
   const [vaultId, setVaultId] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>('dark');
+
+  // T19: Memory Guardian
+  const [guardianEmail, setGuardianEmail] = useState('');
+  const [guardianSaved, setGuardianSaved] = useState(false);
+
+  // T20: Bereavement Mode
+  const [bereavementMode, setBereavementMode] = useState(false);
+  const [bereavementConfirm, setBereavementConfirm] = useState(false);
 
   useEffect(() => {
     setSession(getDevSession() as { name: string; email: string } | null);
@@ -133,6 +141,115 @@ export default function SettingsPage() {
               </div>
             );
           })}
+        </div>
+      </div>
+
+      {/* T19 — Memory Guardian Setup */}
+      <div className="mb-6">
+        <p className="text-xs font-medium uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>
+          Memory Guardian
+        </p>
+        <div className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+          <div className="p-4">
+            <div className="flex items-start gap-3 mb-4">
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+                style={{ background: 'rgba(201,168,76,0.08)' }}>
+                <UserCheck size={15} style={{ color: 'var(--accent-gold)' }} />
+              </div>
+              <div>
+                <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Designate a Guardian</p>
+                <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  Your Memory Guardian can access your vault when you pass away. They cannot delete memories — only preserve and share them.
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="email"
+                placeholder="guardian@email.com"
+                value={guardianEmail}
+                onChange={(e) => { setGuardianEmail(e.target.value); setGuardianSaved(false); }}
+                className="flex-1 text-sm px-3 py-2 rounded-xl border outline-none"
+                style={{ background: 'var(--surface-2)', borderColor: 'var(--border)', color: 'var(--foreground)' }}
+              />
+              <button
+                onClick={() => { if (guardianEmail.includes('@')) setGuardianSaved(true); }}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium transition-colors"
+                style={{ background: guardianSaved ? 'rgba(76,175,114,0.15)' : 'var(--accent-gold)', color: guardianSaved ? '#4caf72' : '#0d0d0d' }}
+              >
+                {guardianSaved ? <><CheckCircle2 size={12} /> Saved</> : 'Save'}
+              </button>
+            </div>
+            {guardianSaved && (
+              <p className="text-xs mt-2" style={{ color: '#4caf72' }}>
+                ✓ {guardianEmail} designated as your Memory Guardian
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* T20 — Bereavement Mode */}
+      <div className="mb-6">
+        <p className="text-xs font-medium uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>
+          Bereavement Mode
+        </p>
+        <div className="rounded-2xl border overflow-hidden" style={{ borderColor: bereavementMode ? 'rgba(232,80,48,0.3)' : 'var(--border)', background: 'var(--surface)' }}>
+          <div className="p-4">
+            <div className="flex items-start gap-3 mb-3">
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+                style={{ background: 'rgba(232,80,48,0.08)' }}>
+                <HeartHandshake size={15} style={{ color: '#e85030' }} />
+              </div>
+              <div className="flex-1">
+                <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Bereavement Mode</p>
+                <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  Activated when a vault member passes away. Prevents deletion of memories for 90 days.
+                  Guardian approval required for any changes.
+                </p>
+              </div>
+              {/* Toggle */}
+              <button
+                onClick={() => {
+                  if (!bereavementMode) setBereavementConfirm(true);
+                  else setBereavementMode(false);
+                }}
+                className="relative w-11 h-6 rounded-full transition-colors flex-shrink-0"
+                style={{ background: bereavementMode ? '#e85030' : 'var(--border-warm)' }}
+              >
+                <div className="absolute top-0.5 w-5 h-5 rounded-full transition-all"
+                  style={{ left: bereavementMode ? '22px' : '2px', background: bereavementMode ? '#fff' : 'var(--text-muted)' }} />
+              </button>
+            </div>
+            {bereavementConfirm && !bereavementMode && (
+              <div className="mt-3 p-3 rounded-xl border" style={{ borderColor: 'rgba(232,80,48,0.2)', background: 'rgba(232,80,48,0.04)' }}>
+                <div className="flex items-center gap-2 mb-2">
+                  <AlertCircle size={13} style={{ color: '#e85030' }} />
+                  <span className="text-xs font-medium" style={{ color: '#e85030' }}>Are you sure?</span>
+                </div>
+                <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
+                  This will prevent all memory deletions for 90 days and notify your Memory Guardian.
+                </p>
+                <div className="flex gap-2">
+                  <button onClick={() => setBereavementConfirm(false)} className="flex-1 py-1.5 rounded-lg text-xs border"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                    Cancel
+                  </button>
+                  <button onClick={() => { setBereavementMode(true); setBereavementConfirm(false); }}
+                    className="flex-1 py-1.5 rounded-lg text-xs font-medium"
+                    style={{ background: '#e85030', color: '#fff' }}>
+                    Activate Bereavement Mode
+                  </button>
+                </div>
+              </div>
+            )}
+            {bereavementMode && (
+              <div className="mt-2 flex items-center gap-2 text-xs" style={{ color: '#e85030' }}>
+                <AlertCircle size={12} />
+                <span>Bereavement mode active — memory deletion is blocked</span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
