@@ -13,7 +13,7 @@
 
 import { readFileSync, existsSync } from 'fs';
 import { spawn } from 'child_process';
-import { resolve, dirname } from 'path';
+import { resolve, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -35,6 +35,11 @@ for (const line of lines) {
   const value = trimmed.slice(eqIdx + 1).trim();
   if (key) process.env[key] = value;
 }
+
+// Override DATABASE_URL with an absolute path so Prisma can always find dev.db
+// regardless of where the process working directory ends up at runtime.
+const absDbPath = join(__dirname, 'prisma', 'dev.db').replace(/\\/g, '/');
+process.env['DATABASE_URL'] = `file:${absDbPath}`;
 
 console.log('');
 console.log('🔧  EchoVault API — LOCAL DEV MODE (no Docker)');
