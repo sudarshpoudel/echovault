@@ -28,6 +28,8 @@ export interface SafeLogContext {
   errorCode?: string;
   method?: string;
   path?: string;
+  /** Media type — safe enum value, not content */
+  mediaType?: string;
   /** Generic info — must never contain PII or content */
   info?: string;
 }

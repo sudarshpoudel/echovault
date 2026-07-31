@@ -13,6 +13,20 @@
   --border-warm: #3d3428;
 }
 
+/* Light theme */
+[data-theme="light"] {
+  --background: #faf8f5;
+  --foreground: #1a1714;
+  --surface: #ffffff;
+  --surface-2: #f3f0ea;
+  --accent-gold: #b8920e;
+  --accent-amber: #c97d10;
+  --accent-warm: #b8724a;
+  --text-muted: #7a6e62;
+  --border: #e2ddd6;
+  --border-warm: #cec6bb;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -23,6 +37,7 @@ body {
   font-family: 'Georgia', 'Times New Roman', serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background 0.3s ease, color 0.3s ease;
 }
 
 /* Scrollbar */
@@ -53,3 +68,60 @@ body {
   50% { opacity: 0.4; }
 }
 .narrating { animation: narrate-pulse 1.5s ease-in-out infinite; }
+
+/* Text memory writing area */
+.story-textarea {
+  resize: none;
+  background: transparent;
+  outline: none;
+  width: 100%;
+  color: var(--foreground);
+  font-family: 'Georgia', 'Times New Roman', serif;
+  line-height: 1.8;
+  caret-color: var(--accent-gold);
+}
+.story-textarea::placeholder {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* Tab switcher */
+.memory-tab {
+  transition: all 0.2s ease;
+}
+.memory-tab.active {
+  background: var(--accent-gold);
+  color: #0d0d0d;
+}
+.memory-tab:not(.active) {
+  color: var(--text-muted);
+  background: transparent;
+}
+.memory-tab:not(.active):hover {
+  color: var(--foreground);
+}
+
+/* Map pin bounce */
+@keyframes pin-drop {
+  0% { transform: translateY(-20px); opacity: 0; }
+  60% { transform: translateY(4px); opacity: 1; }
+  80% { transform: translateY(-4px); }
+  100% { transform: translateY(0); }
+}
+.pin-drop { animation: pin-drop 0.5s ease forwards; }
+
+/* Invite modal */
+.modal-backdrop {
+  animation: fadeIn 0.15s ease;
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.modal-card {
+  animation: slideUp 0.2s ease;
+}
+@keyframes slideUp {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}

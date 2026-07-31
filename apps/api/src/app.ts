@@ -44,9 +44,9 @@ export async function buildApp(): Promise<FastifyInstance> {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
         styleSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:'],
-        mediaSrc: ["'self'"],
-        connectSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:', ...(config.server.isDevMode ? ['http://localhost:3000'] : [])],
+        mediaSrc: ["'self'", ...(config.server.isDevMode ? ['http://localhost:3000', 'blob:'] : ['blob:'])],
+        connectSrc: ["'self'", ...(config.server.isDevMode ? ['http://localhost:3000', 'http://localhost:3001'] : [])],
         frameSrc: ["'none'"],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
@@ -174,10 +174,14 @@ export async function buildApp(): Promise<FastifyInstance> {
         }
 
         const memoryId = fields['memoryId'] ?? 'unknown';
+        const mediaType = fields['mediaType'] ?? 'AUDIO'; // TEXT | AUDIO | VIDEO | PHOTO
         const safeFilename = `${memoryId}_${Date.now()}_${fileData.filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
         const filePath = join(DEV_MEDIA_DIR, safeFilename);
 
         writeFileSync(filePath, fileData.buffer);
+
+        // For TEXT memories the content is already written to the file above —
+        // no further processing needed in dev mode (AI pipeline reads it in production)
 
         // DEV MODE: immediately mark memory as READY (no AI pipeline)
         if (memoryId !== 'unknown') {
@@ -187,31 +191,53 @@ export async function buildApp(): Promise<FastifyInstance> {
               where: { id: memoryId },
               data: {
                 status: 'READY',
-                transcriptAvailable: false,
+                // TEXT memories have no audio transcript — but story body is the content
+                transcriptAvailable: mediaType === 'TEXT' ? false : false,
               },
             });
 
-            // Also create a MediaItem record so the memory knows it has audio
+            // Create a MediaItem record — mediaType carries forward as-is
             await prisma.mediaItem.create({
               data: {
                 memoryId,
-                mediaType: 'AUDIO',
+                // Only AUDIO, VIDEO, PHOTO are valid enum values — TEXT is stored as AUDIO type
+                // with a distinct mimeType so the UI can distinguish
+                mediaType: mediaType === 'TEXT' ? 'TEXT' : (mediaType as 'AUDIO' | 'VIDEO' | 'PHOTO'),
                 storageKey: safeFilename,
-                mimeType: fileData?.mimetype ?? 'audio/webm',
-                fileSizeBytes: BigInt(0), // unknown at upload time
+                mimeType: mediaType === 'TEXT' ? 'text/plain' : (fileData?.mimetype ?? 'audio/webm'),
+                fileSizeBytes: BigInt(fileData.buffer.length),
                 sortOrder: 0,
               },
             });
 
-            logger.audit('memory.ready_dev_mode', { memoryId });
+            logger.audit('memory.ready_dev_mode', { memoryId, mediaType });
           } catch (e) {
             // Non-fatal — memory stays in PROCESSING, user can refresh
             logger.error('Dev mode auto-ready failed', { memoryId });
           }
         }
 
-        logger.info('Dev media direct upload saved', { memoryId, info: safeFilename });
-        return reply.status(200).send({ ok: true, filename: safeFilename, memoryId });
+        logger.info('Dev media direct upload saved', { memoryId, mediaType, info: safeFilename });
+        return reply.status(200).send({ ok: true, filename: safeFilename, memoryId, mediaType });
+      }
+    );
+
+    // GET /api/v1/media/text/:storageKey — return raw text content of a TEXT memory
+    app.get(
+      '/api/v1/media/text/:storageKey',
+      async (request, reply) => {
+        const { storageKey } = request.params as { storageKey: string };
+        const decoded = decodeURIComponent(storageKey);
+        const safeFilename = decoded.replace(/[/\\:*?"<>|]/g, '_');
+        const filePath = join(DEV_MEDIA_DIR, safeFilename);
+
+        try {
+          const { readFileSync } = await import('fs');
+          const content = readFileSync(filePath, 'utf-8');
+          return reply.status(200).send({ ok: true, content });
+        } catch {
+          return reply.status(404).send({ error: 'Text content not found' });
+        }
       }
     );
 

@@ -17,6 +17,7 @@ interface Memory {
   memorizedAt: string;
   status: string;
   transcriptAvailable: boolean;
+  hasAudio: boolean;
 }
 
 interface MemoryListResponse {
@@ -115,47 +116,62 @@ export default function DashboardPage() {
       )}
 
       {/* Quick actions */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-10">
         <Link
           href="/record"
-          className="flex items-center gap-4 p-5 rounded-2xl border transition-all memory-glow"
+          className="flex items-center gap-3 p-4 rounded-2xl border transition-all memory-glow"
           style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
         >
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: 'rgba(201,168,76,0.12)' }}>
-            <Mic size={20} style={{ color: 'var(--accent-gold)' }} />
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(201,168,76,0.12)' }}>
+            <Mic size={18} style={{ color: 'var(--accent-gold)' }} />
           </div>
           <div>
-            <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Record Memory</p>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Capture a story now</p>
+            <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Record</p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Voice or story</p>
           </div>
         </Link>
 
         <Link
           href="/vault/timeline"
-          className="flex items-center gap-4 p-5 rounded-2xl border transition-all memory-glow"
+          className="flex items-center gap-3 p-4 rounded-2xl border transition-all memory-glow"
           style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
         >
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: 'rgba(201,168,76,0.12)' }}>
-            <Clock size={20} style={{ color: 'var(--accent-gold)' }} />
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(201,168,76,0.12)' }}>
+            <Clock size={18} style={{ color: 'var(--accent-gold)' }} />
           </div>
           <div>
             <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Timeline</p>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Browse all memories</p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Browse all</p>
           </div>
         </Link>
 
-        <div
-          className="flex items-center gap-4 p-5 rounded-2xl border"
-          style={{ background: 'var(--surface)', borderColor: 'var(--border)', opacity: 0.5 }}
+        <Link
+          href="/map"
+          className="flex items-center gap-3 p-4 rounded-2xl border transition-all memory-glow"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
         >
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: 'rgba(201,168,76,0.12)' }}>
-            <ImageIcon size={20} style={{ color: 'var(--accent-gold)' }} />
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(201,168,76,0.12)' }}>
+            <ImageIcon size={18} style={{ color: 'var(--accent-gold)' }} />
           </div>
           <div>
-            <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Upload Photos</p>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Coming soon</p>
+            <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Map</p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>World pins</p>
           </div>
-        </div>
+        </Link>
+
+        <Link
+          href="/family"
+          className="flex items-center gap-3 p-4 rounded-2xl border transition-all memory-glow"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+        >
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(201,168,76,0.12)' }}>
+            <Plus size={18} style={{ color: 'var(--accent-gold)' }} />
+          </div>
+          <div>
+            <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Family</p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Invite members</p>
+          </div>
+        </Link>
       </div>
 
       {/* Memories */}
@@ -206,12 +222,12 @@ export default function DashboardPage() {
                     <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                       <span className="px-2 py-0.5 rounded-full text-xs"
                         style={{ background: memory.status === 'READY' ? 'rgba(76,175,114,0.1)' : 'rgba(201,168,76,0.1)', color: memory.status === 'READY' ? '#4caf72' : 'var(--accent-gold)' }}>
-                        {memory.status === 'READY' ? 'Ready' : memory.status === 'PROCESSING' ? 'Processing...' : memory.status}
+                        {memory.status === 'READY' ? '● Ready' : memory.status === 'PROCESSING' ? '● Processing' : memory.status}
                       </span>
-                      {memory.transcriptAvailable && <span>· Transcript available</span>}
+                      {memory.transcriptAvailable && <span>· Transcript</span>}
                     </div>
                   </div>
-                  <Mic size={14} style={{ color: 'var(--text-muted)', flexShrink: 0, marginTop: 4 }} />
+                  <Mic size={14} style={{ color: memory.hasAudio ? 'var(--accent-gold)' : 'var(--text-muted)', flexShrink: 0, marginTop: 4 }} />
                 </Link>
               );
             })}
