@@ -2,8 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Shield, Bell, Download, Trash2, Lock, Globe, Sun, Moon, LogOut, UserCheck, HeartHandshake, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { clearDevSession, getDevSession, getDevVaultId } from '@/lib/devSession';
+import { Shield, Bell, Download, Trash2, Lock, Globe, Sun, Moon, LogOut, UserCheck, HeartHandshake, AlertCircle, CheckCircle2, Plane } from 'lucide-react';
+import { clearDevSession, getDevSession, getDevVaultId, apiGet } from '@/lib/devSession';
+
+interface MemoryListResponse {
+  success: boolean;
+  data: { items: { id: string; encryptedTitle: string; memorizedAt: string; status: string }[]; total: number };
+}
 
 type Theme = 'dark' | 'light';
 
@@ -34,6 +39,39 @@ export default function SettingsPage() {
   // T20: Bereavement Mode
   const [bereavementMode, setBereavementMode] = useState(false);
   const [bereavementConfirm, setBereavementConfirm] = useState(false);
+
+  // T24: Diaspora Mode
+  const [diasporaMode, setDiasporaMode] = useState(false);
+
+  // T28: Vault Export
+  const [exporting, setExporting] = useState(false);
+
+  async function handleExport() {
+    const vid = getDevVaultId();
+    if (!vid) return;
+    setExporting(true);
+    try {
+      const res = await apiGet<MemoryListResponse>(`/api/v1/memories?vaultId=${vid}&pageSize=200`);
+      const exportData = {
+        exportedAt: new Date().toISOString(),
+        vaultId: vid,
+        totalMemories: res.data.total,
+        memories: res.data.items,
+        _note: 'EchoVault Vault Export — v1. Encrypted content is not included in this export.',
+      };
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `echovault-export-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // Non-fatal
+    } finally {
+      setExporting(false);
+    }
+  }
 
   useEffect(() => {
     setSession(getDevSession() as { name: string; email: string } | null);
@@ -259,8 +297,48 @@ export default function SettingsPage() {
           Vault
         </p>
         <div className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
+          {/* T28 — Export button (real) */}
+          <button
+            onClick={handleExport}
+            disabled={exporting}
+            className="w-full flex items-center gap-4 p-4 transition-colors hover:bg-white/[0.02] text-left"
+            style={{ background: 'var(--surface)' }}
+          >
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+              style={{ background: 'rgba(201,168,76,0.08)' }}>
+              <Download size={15} style={{ color: 'var(--accent-gold)' }} />
+            </div>
+            <div className="flex-1">
+              <p className="text-sm" style={{ color: 'var(--foreground)' }}>Export My Data</p>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Download a JSON copy of your vault metadata</p>
+            </div>
+            <span className="text-xs" style={{ color: 'var(--accent-gold)' }}>
+              {exporting ? 'Exporting…' : 'Download'}
+            </span>
+          </button>
+          {/* T24 — Diaspora Mode toggle */}
+          <button
+            onClick={() => setDiasporaMode(!diasporaMode)}
+            className="w-full flex items-center gap-4 p-4 border-t transition-colors hover:bg-white/[0.02] text-left"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+              style={{ background: 'rgba(201,168,76,0.08)' }}>
+              <Plane size={15} style={{ color: 'var(--accent-gold)' }} />
+            </div>
+            <div className="flex-1">
+              <p className="text-sm" style={{ color: 'var(--foreground)' }}>Diaspora Mode</p>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                {diasporaMode ? 'Active — memories tagged as Home or Journey' : 'Tag memories as Home vs Journey — the story of migration'}
+              </p>
+            </div>
+            <div className="relative w-11 h-6 rounded-full transition-colors flex-shrink-0"
+              style={{ background: diasporaMode ? 'var(--accent-gold)' : 'var(--border-warm)' }}>
+              <div className="absolute top-0.5 w-5 h-5 rounded-full transition-all"
+                style={{ left: diasporaMode ? '22px' : '2px', background: diasporaMode ? '#0d0d0d' : 'var(--text-muted)' }} />
+            </div>
+          </button>
           {[
-            { icon: Download, label: 'Export My Data', desc: 'Download a full copy of your vault', badge: 'V1', badgeColor: 'var(--text-muted)' },
             { icon: Globe, label: 'Default Narration Language', desc: 'Nepali (नेपाली)', badge: 'Change', badgeColor: 'var(--accent-gold)' },
             { icon: Bell, label: 'Memory Reminders', desc: 'Get nudged to record more stories', badge: 'V1', badgeColor: 'var(--text-muted)' },
           ].map((item, i) => {
@@ -268,8 +346,8 @@ export default function SettingsPage() {
             return (
               <div
                 key={item.label}
-                className="flex items-center gap-4 p-4 cursor-default transition-colors hover:bg-white/[0.02]"
-                style={{ borderTop: i > 0 ? '1px solid var(--border)' : 'none', background: 'var(--surface)' }}
+                className="flex items-center gap-4 p-4 cursor-default transition-colors hover:bg-white/[0.02] border-t"
+                style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
               >
                 <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
                   style={{ background: 'rgba(201,168,76,0.08)' }}>

@@ -827,16 +827,24 @@ export default function MemoryDetailPage() {
         </div>
       )}
 
-      {/* Transcript */}
-      {memory.transcriptAvailable && !textItem && (
+      {/* T27 — Transcript View */}
+      {!textItem && (
         <div className="p-5 rounded-2xl border mb-5" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-2 mb-2">
             <FileText size={14} style={{ color: 'var(--accent-gold)' }} />
             <h3 className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Transcript</h3>
+            <span className="text-xs ml-auto px-2 py-0.5 rounded-full" style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--accent-gold)' }}>V1</span>
           </div>
-          <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            Transcript available. Full text shown once AI processing completes (V1).
-          </p>
+          {memory.transcriptAvailable ? (
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              ✓ Transcript is available. Full read-back powered by Whisper AI is coming in V1.
+            </p>
+          ) : (
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              Auto-transcription with Whisper AI ships in V1. Once live, every voice recording gets
+              a searchable, readable transcript in its original language plus translations.
+            </p>
+          )}
         </div>
       )}
 
