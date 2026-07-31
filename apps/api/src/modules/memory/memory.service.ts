@@ -354,10 +354,14 @@ export async function deleteMemory(
     throw new ValidationError('Cannot delete memories while vault is in bereavement mode. Guardian approval required.');
   }
 
-  // Cascade: delete media items first, then the memory
-  await prisma.mediaItem.deleteMany({ where: { memoryId } });
-  await prisma.narration.deleteMany({ where: { memoryId } });
-  await prisma.memory.delete({ where: { id: memoryId } });
+  // Cascade: delete all child rows then the memory in one atomic transaction.
+  // Using explicit deleteMany (not onDelete:Cascade) so SQLite in dev mode
+  // honours FK constraints without requiring PRAGMA foreign_keys=ON at runtime.
+  await prisma.$transaction([
+    prisma.mediaItem.deleteMany({ where: { memoryId } }),
+    prisma.narration.deleteMany({ where: { memoryId } }),
+    prisma.memory.delete({ where: { id: memoryId } }),
+  ]);
 
   logger.audit('memory.deleted', {
     memoryId,
@@ -381,6 +385,23 @@ export interface UpdateMemoryDetailsInput {
   isMinorTagged?: boolean;
 }
 
+/**
+ * Parses a loose human date string into an ISO 8601 date string.
+ * Handles: "1987", "June 1990", "1990-06", full ISO strings, and natural English dates.
+ */
+function parseDateInput(raw: string): Date {
+  const t = raw.trim();
+  // Pure 4-digit year: "1987" → Jan 1 of that year
+  if (/^\d{4}$/.test(t)) return new Date(`${t}-01-01T00:00:00.000Z`);
+  // Year-month: "1990-06"
+  if (/^\d{4}-\d{2}$/.test(t)) return new Date(`${t}-01T00:00:00.000Z`);
+  // Try native parse (handles ISO 8601 and most English formats)
+  const d = new Date(t);
+  if (!isNaN(d.getTime())) return d;
+  // Fallback to now — never throw; the client showed the user what they typed
+  return new Date();
+}
+
 export async function updateMemoryDetails(input: UpdateMemoryDetailsInput): Promise<void> {
   const memory = await prisma.memory.findUnique({
     where: { id: input.memoryId },
@@ -395,7 +416,7 @@ export async function updateMemoryDetails(input: UpdateMemoryDetailsInput): Prom
   // Recompute blind indexes for any updated searchable fields
   const yearBlindIndex = input.memorizedAt
     ? generateBlindIndex(
-        new Date(input.memorizedAt).getFullYear().toString(),
+        parseDateInput(input.memorizedAt).getFullYear().toString(),
         memory.vaultId,
         signingKey
       )
@@ -417,7 +438,7 @@ export async function updateMemoryDetails(input: UpdateMemoryDetailsInput): Prom
     data['isTitleAiGenerated'] = false;
   }
   if (input.memorizedAt !== undefined) {
-    data['memorizedAt'] = new Date(input.memorizedAt);
+    data['memorizedAt'] = parseDateInput(input.memorizedAt);
     data['yearBlindIndex'] = yearBlindIndex;
   }
   if (input.city !== undefined) {

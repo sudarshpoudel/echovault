@@ -195,7 +195,7 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
           type: 'object',
           properties: {
             encryptedTitle: { type: 'string', minLength: 1, maxLength: 4096 },
-            memorizedAt: { type: 'string', format: 'date-time' },
+            memorizedAt: { type: 'string', minLength: 1, maxLength: 64 },
             city: { type: 'string', maxLength: 256, nullable: true },
             country: { type: 'string', maxLength: 256, nullable: true },
             countryCode: { type: 'string', maxLength: 2, nullable: true },

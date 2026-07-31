@@ -19,7 +19,10 @@ module.exports = {
       },
     ],
   },
-  setupFiles: ['<rootDir>/tests/setup.ts'],
+  // globalSetup runs in a plain CJS Node context — use the .cjs shim.
+  // setupFiles (ESM) was broken because import.meta.url is not available
+  // in Jest's setupFiles runner before module transform runs.
+  globalSetup: '<rootDir>/tests/setup-global.cjs',
   roots: ['<rootDir>/tests'],
   testMatch: ['**/*.test.ts'],
   collectCoverageFrom: [
