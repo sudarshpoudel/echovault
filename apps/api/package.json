@@ -6,6 +6,9 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "dev:local": "cross-env-file .env.local tsx watch src/server.ts",
+    "db:dev:setup": "npx prisma migrate dev --schema prisma/schema.dev.prisma --name init",
+    "db:dev:generate": "npx prisma generate --schema prisma/schema.dev.prisma",
     "build": "tsc",
     "start": "node dist/server.js",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage",

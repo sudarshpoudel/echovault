@@ -1,4 +1,4 @@
-node_modules/
+﻿node_modules/
 dist/
 build/
 coverage/
@@ -16,3 +16,10 @@ check_vulns.py
 *.tfstate
 *.tfstate.backup
 .turbo/
+
+# Dev mode (no-Docker local development)
+.env.local
+dev-media/
+apps/api/dev.db
+apps/api/dev.db-journal
+apps/api/prisma/schema.dev.prisma

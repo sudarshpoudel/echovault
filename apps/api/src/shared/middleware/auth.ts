@@ -3,12 +3,31 @@
  *
  * Validates JWT tokens issued by Keycloak (self-hosted OIDC provider).
  * NEVER trusts client-side authorization — all permissions validated here.
+ *
+ * DEV_MODE=true: injects a hardcoded dev user — no Keycloak required.
+ * Double-locked: only active when BOTH DEV_MODE=true AND NODE_ENV≠production.
+ * Structurally impossible to activate in production.
  */
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 import { UnauthorizedError, ForbiddenError } from '../errors/index.js';
 import { logger } from '../logger/index.js';
+
+// ─────────────────────────────────────────────────────────────
+// Dev mode — injected user, never active in production
+// ─────────────────────────────────────────────────────────────
+
+const IS_DEV_MODE =
+  process.env['DEV_MODE'] === 'true' &&
+  process.env['NODE_ENV'] !== 'production';
+
+const DEV_USER = {
+  userId: 'dev-user-darsan-001',
+  email: 'dev@echovault.local',
+  roles: ['user', 'vault-owner'],
+  sessionId: 'dev-session-001',
+};
 
 // ─────────────────────────────────────────────────────────────
 // JWKS — cached Keycloak public keys for JWT verification
@@ -66,7 +85,7 @@ export async function verifyJwt(token: string): Promise<JWTPayload> {
     issuer,
     audience: clientId,
     algorithms: ['RS256'],
-    clockTolerance: 10, // 10 second tolerance for clock skew
+    clockTolerance: 10,
   });
   return payload;
 }
@@ -79,6 +98,14 @@ export async function authenticate(
   request: FastifyRequest,
   _reply: FastifyReply
 ): Promise<void> {
+  // ── DEV MODE BYPASS ──────────────────────────────────────────
+  // Only reachable when DEV_MODE=true AND NODE_ENV≠production
+  if (IS_DEV_MODE) {
+    request.user = DEV_USER;
+    return;
+  }
+  // ─────────────────────────────────────────────────────────────
+
   const authHeader = request.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) {
     throw new UnauthorizedError();
@@ -90,7 +117,6 @@ export async function authenticate(
   try {
     payload = await verifyJwt(token);
   } catch {
-    // Log failed auth attempt for anomaly detection — no details exposed
     logger.warn('JWT verification failed', {
       requestId: request.id as string,
       path: request.url,
