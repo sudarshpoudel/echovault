@@ -18,9 +18,14 @@ import { logger } from '../logger/index.js';
 // Dev mode — injected user, never active in production
 // ─────────────────────────────────────────────────────────────
 
+// Primary dev bypass: DEV_MODE=true env var (set by dev-local.mjs)
+// Secondary dev bypass: X-Dev-Auth header with fixed token — safe because
+//   NODE_ENV !== 'production' is a hard gate and this is a non-secret dev token.
 const IS_DEV_MODE =
   process.env['DEV_MODE'] === 'true' &&
   process.env['NODE_ENV'] !== 'production';
+
+const DEV_HEADER_TOKEN = 'echovault-dev-bypass-v1';
 
 const DEV_USER = {
   userId: 'dev-user-darsan-001',
@@ -99,8 +104,14 @@ export async function authenticate(
   _reply: FastifyReply
 ): Promise<void> {
   // ── DEV MODE BYPASS ──────────────────────────────────────────
-  // Only reachable when DEV_MODE=true AND NODE_ENV≠production
-  if (IS_DEV_MODE) {
+  // Primary: DEV_MODE=true env var (set by dev-local.mjs)
+  // Secondary: X-Dev-Auth header — fallback when API is started without dev-local.mjs
+  // Both gates require NODE_ENV !== 'production' (enforced structurally)
+  const hasDevHeader =
+    process.env['NODE_ENV'] !== 'production' &&
+    request.headers['x-dev-auth'] === DEV_HEADER_TOKEN;
+
+  if (IS_DEV_MODE || hasDevHeader) {
     request.user = DEV_USER;
     return;
   }

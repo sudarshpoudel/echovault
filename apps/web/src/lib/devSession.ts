@@ -49,13 +49,20 @@ export function isSignedIn(): boolean {
 }
 
 // ── API helpers — all calls go to localhost:3000 ───────────────
+// X-Dev-Auth header is sent on every request so that dev bypass works
+// even when the API was started without dev-local.mjs (fallback bypass).
+// The token is a fixed non-secret dev string; the API rejects it in production.
 
 const API = 'http://localhost:3000';
+const DEV_HEADERS = {
+  'Content-Type': 'application/json',
+  'X-Dev-Auth': 'echovault-dev-bypass-v1',
+};
 
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: DEV_HEADERS,
     body: JSON.stringify(body),
   });
   if (!res.ok) {
@@ -67,7 +74,7 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
 
 export async function apiGet<T>(path: string): Promise<T> {
   const res = await fetch(`${API}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: DEV_HEADERS,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -79,7 +86,7 @@ export async function apiGet<T>(path: string): Promise<T> {
 export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: DEV_HEADERS,
     body: JSON.stringify(body),
   });
   if (!res.ok) {
@@ -92,7 +99,7 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
 export async function apiDelete<T>(path: string): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
+    headers: DEV_HEADERS,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
