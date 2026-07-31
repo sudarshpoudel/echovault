@@ -55,6 +55,8 @@ function EchoVaultLogo({ size = 'md' }: { size?: 'sm' | 'md' }) {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  // Don't show FAB on the record page itself
+  const showFab = pathname !== '/record';
 
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--background)' }}>
@@ -103,9 +105,29 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* ── Main content ──────────────────────────────────── */}
-      <main className="flex-1 min-w-0 md:ml-60 pb-20 md:pb-0">
+      <main className="flex-1 min-w-0 md:ml-60 pb-24 md:pb-6">
         {children}
       </main>
+
+      {/* ── FAB — Quick Capture (T05) ────────────────────── */}
+      {showFab && (
+        <Link
+          href="/record"
+          className="fixed bottom-20 right-5 md:bottom-8 md:right-8 z-40 w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all hover:scale-110 focus:outline-none focus:ring-2 focus:ring-offset-2"
+          style={{
+            background: 'var(--accent-gold)',
+            boxShadow: '0 8px 32px rgba(201,168,76,0.4)',
+            // Focus ring color
+            // @ts-ignore
+            '--tw-ring-color': 'var(--accent-gold)',
+          }}
+          aria-label="Record a memory"
+          title="Record a memory (quick capture)"
+          tabIndex={0}
+        >
+          <Mic size={22} style={{ color: '#0d0d0d' }} />
+        </Link>
+      )}
 
       {/* ── Mobile Bottom Nav ─────────────────────────────── */}
       <nav

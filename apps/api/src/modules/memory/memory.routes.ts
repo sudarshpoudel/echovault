@@ -9,6 +9,8 @@ import {
   getMemory,
   listMemories,
   updateMemoryTitle,
+  deleteMemory,
+  updateMemoryDetails,
 } from './memory.service.js';
 
 export async function memoryRoutes(app: FastifyInstance): Promise<void> {
@@ -174,6 +176,78 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
       return reply.send({
         success: true,
         data: { message: 'Title updated' },
+        requestId: request.id,
+      });
+    }
+  );
+
+  // PATCH /api/v1/memories/:memoryId/details
+  app.patch(
+    '/:memoryId/details',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['memoryId'],
+          properties: { memoryId: { type: 'string', minLength: 1, maxLength: 64 } },
+        },
+        body: {
+          type: 'object',
+          properties: {
+            encryptedTitle: { type: 'string', minLength: 1, maxLength: 4096 },
+            memorizedAt: { type: 'string', format: 'date-time' },
+            city: { type: 'string', maxLength: 256, nullable: true },
+            country: { type: 'string', maxLength: 256, nullable: true },
+            countryCode: { type: 'string', maxLength: 2, nullable: true },
+            isMinorTagged: { type: 'boolean' },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const { memoryId } = request.params as { memoryId: string };
+      const body = request.body as {
+        encryptedTitle?: string;
+        memorizedAt?: string;
+        city?: string | null;
+        country?: string | null;
+        countryCode?: string | null;
+        isMinorTagged?: boolean;
+      };
+
+      await updateMemoryDetails({
+        memoryId,
+        requestingUserId: request.user!.userId,
+        ...body,
+      });
+
+      return reply.send({
+        success: true,
+        data: { message: 'Memory updated' },
+        requestId: request.id,
+      });
+    }
+  );
+
+  // DELETE /api/v1/memories/:memoryId
+  app.delete(
+    '/:memoryId',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['memoryId'],
+          properties: { memoryId: { type: 'string', minLength: 1, maxLength: 64 } },
+        },
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const { memoryId } = request.params as { memoryId: string };
+      await deleteMemory(memoryId, request.user!.userId);
+      return reply.status(200).send({
+        success: true,
+        data: { message: 'Memory deleted' },
         requestId: request.id,
       });
     }

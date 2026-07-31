@@ -327,3 +327,119 @@ export async function markMemoryReady(
     },
   });
 }
+
+// ─────────────────────────────────────────────────────────────
+// Delete Memory
+// ─────────────────────────────────────────────────────────────
+
+export async function deleteMemory(
+  memoryId: string,
+  requestingUserId: string
+): Promise<void> {
+  const memory = await prisma.memory.findUnique({
+    where: { id: memoryId },
+    select: { vaultId: true, status: true },
+  });
+  if (!memory) throw new NotFoundError('Memory');
+
+  // MEMBER role required — viewers cannot delete
+  const { userId: dbUserId } = await assertVaultAccess(memory.vaultId, requestingUserId, 'MEMBER');
+
+  // Bereavement guard — no deletions in bereavement mode without guardian
+  const vault = await prisma.vault.findUnique({
+    where: { id: memory.vaultId },
+    select: { isInBereavementMode: true },
+  });
+  if (vault?.isInBereavementMode) {
+    throw new ValidationError('Cannot delete memories while vault is in bereavement mode. Guardian approval required.');
+  }
+
+  // Cascade: delete media items first, then the memory
+  await prisma.mediaItem.deleteMany({ where: { memoryId } });
+  await prisma.narration.deleteMany({ where: { memoryId } });
+  await prisma.memory.delete({ where: { id: memoryId } });
+
+  logger.audit('memory.deleted', {
+    memoryId,
+    vaultId: memory.vaultId,
+    userId: dbUserId,
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// Update Memory Details (date, location, person tag)
+// ─────────────────────────────────────────────────────────────
+
+export interface UpdateMemoryDetailsInput {
+  memoryId: string;
+  requestingUserId: string;
+  encryptedTitle?: string;
+  memorizedAt?: string;    // ISO 8601
+  city?: string | null;
+  country?: string | null;
+  countryCode?: string | null;
+  isMinorTagged?: boolean;
+}
+
+export async function updateMemoryDetails(input: UpdateMemoryDetailsInput): Promise<void> {
+  const memory = await prisma.memory.findUnique({
+    where: { id: input.memoryId },
+    select: { vaultId: true },
+  });
+  if (!memory) throw new NotFoundError('Memory');
+
+  await assertVaultAccess(memory.vaultId, input.requestingUserId, 'MEMBER');
+
+  const signingKey = config.crypto.vaultSigningKey;
+
+  // Recompute blind indexes for any updated searchable fields
+  const yearBlindIndex = input.memorizedAt
+    ? generateBlindIndex(
+        new Date(input.memorizedAt).getFullYear().toString(),
+        memory.vaultId,
+        signingKey
+      )
+    : undefined;
+
+  const countryBlindIndex = input.countryCode
+    ? generateBlindIndex(input.countryCode.toLowerCase(), memory.vaultId, signingKey)
+    : undefined;
+
+  const cityBlindIndex = input.city
+    ? generateBlindIndex(input.city.toLowerCase(), memory.vaultId, signingKey)
+    : undefined;
+
+  // Build update payload — only include fields that were provided
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const data: Record<string, any> = {};
+  if (input.encryptedTitle !== undefined) {
+    data['encryptedTitle'] = input.encryptedTitle;
+    data['isTitleAiGenerated'] = false;
+  }
+  if (input.memorizedAt !== undefined) {
+    data['memorizedAt'] = new Date(input.memorizedAt);
+    data['yearBlindIndex'] = yearBlindIndex;
+  }
+  if (input.city !== undefined) {
+    data['cityBlindIndex'] = cityBlindIndex ?? null;
+  }
+  if (input.country !== undefined) {
+    data['countryBlindIndex'] = countryBlindIndex ?? null;
+  }
+  if (input.isMinorTagged !== undefined) {
+    data['isMinorTagged'] = input.isMinorTagged;
+  }
+
+  if (Object.keys(data).length === 0) {
+    throw new ValidationError('No fields to update');
+  }
+
+  await prisma.memory.update({ where: { id: input.memoryId }, data });
+
+  logger.audit('memory.details_updated', {
+    memoryId: input.memoryId,
+    vaultId: memory.vaultId,
+    userId: input.requestingUserId,
+  });
+}
+

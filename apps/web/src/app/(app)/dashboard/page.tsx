@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Clock, Mic, ImageIcon, ArrowRight, Plus } from 'lucide-react';
 import { getDevSession, getDevVaultId, clearDevSession, apiGet } from '@/lib/devSession';
-// getDevVaultId still used in useEffect — keep import
+import OnboardingModal, { useOnboardingState } from '@/components/OnboardingModal';
 
 interface Memory {
   id: string;
@@ -43,6 +43,7 @@ interface VaultResponse {
 
 export default function DashboardPage() {
   const router = useRouter();
+  const { show: showOnboarding, dismiss: dismissOnboarding } = useOnboardingState();
   const [session, setSession] = useState<{ name: string } | null>(null);
   const [memories, setMemories] = useState<Memory[]>([]);
   const [vault, setVault] = useState<VaultResponse['data'] | null>(null);
@@ -234,6 +235,9 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
+
+      {/* Onboarding modal — shown once to new users */}
+      {showOnboarding && <OnboardingModal onDismiss={dismissOnboarding} />}
     </div>
   );
 }

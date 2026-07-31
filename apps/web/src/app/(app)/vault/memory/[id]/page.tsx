@@ -1,6 +1,7 @@
 /**
  * Memory Detail Page — the heart of EchoVault.
- * Audio playback, written stories, narration, inline title edit, photos.
+ * Audio playback, written stories, narration, inline title edit,
+ * edit-details modal, delete confirm, photos.
  */
 'use client';
 
@@ -9,10 +10,10 @@ import { useParams, useRouter } from 'next/navigation';
 import {
   Play, Pause, Globe, Calendar, ChevronLeft, Mic,
   Lock, AlertCircle, Loader2, FileText, Volume2, VolumeX,
-  PenLine, Check, X, BookOpen,
+  PenLine, Check, X, BookOpen, Trash2, Settings2, MapPin,
 } from 'lucide-react';
 import Link from 'next/link';
-import { apiGet, apiPost } from '@/lib/devSession';
+import { apiGet, apiPatch, apiDelete } from '@/lib/devSession';
 
 const API = 'http://localhost:3000';
 
@@ -71,7 +72,7 @@ function formatTime(secs: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-// ── Audio Player Component ──────────────────────────────────────
+// ── Audio Player ────────────────────────────────────────────────
 function AudioPlayer({ storageKey }: { storageKey: string }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -92,7 +93,7 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
     };
     const onLoadedMetadata = () => setDuration(audio.duration);
     const onEnded = () => { setPlaying(false); setProgress(100); };
-    const onError = () => setAudioError('Could not load audio. The file may not exist yet.');
+    const onError = () => setAudioError('Could not load audio file.');
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('loadedmetadata', onLoadedMetadata);
     audio.addEventListener('ended', onEnded);
@@ -109,73 +110,46 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
     const audio = audioRef.current;
     if (!audio) return;
     if (playing) { audio.pause(); setPlaying(false); }
-    else { audio.play().then(() => setPlaying(true)).catch(() => setAudioError('Playback blocked. Try clicking the page first.')); }
+    else { audio.play().then(() => setPlaying(true)).catch(() => setAudioError('Playback blocked. Click the page first.')); }
   }
 
   function seek(e: React.MouseEvent<HTMLDivElement>) {
     const audio = audioRef.current;
     if (!audio || !audio.duration) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    audio.currentTime = pct * audio.duration;
+    audio.currentTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * audio.duration;
   }
 
   return (
     <div className="p-5 rounded-2xl border" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <audio ref={audioRef} src={audioUrl} preload="metadata" muted={muted} crossOrigin="anonymous" />
-
       <div className="flex items-center gap-2 mb-4">
         <Mic size={13} style={{ color: 'var(--accent-gold)' }} />
         <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Original Recording</span>
         {duration > 0 && <span className="text-xs ml-auto" style={{ color: 'var(--text-muted)' }}>{formatTime(duration)}</span>}
       </div>
-
       {audioError && (
-        <p className="text-xs px-3 py-2 rounded-lg mb-3" style={{ background: 'rgba(232,80,48,0.08)', color: '#e85030' }}>
-          {audioError}
-        </p>
+        <p className="text-xs px-3 py-2 rounded-lg mb-3" style={{ background: 'rgba(232,80,48,0.08)', color: '#e85030' }}>{audioError}</p>
       )}
-
-      <div
-        className="relative h-8 mb-4 cursor-pointer rounded-lg overflow-hidden"
-        style={{ background: 'var(--border)' }}
-        onClick={seek}
-      >
-        <div className="absolute inset-y-0 left-0 transition-none" style={{ width: `${progress}%`, background: 'rgba(201,168,76,0.25)' }} />
+      <div className="relative h-8 mb-4 cursor-pointer rounded-lg overflow-hidden" style={{ background: 'var(--border)' }} onClick={seek}>
+        <div className="absolute inset-y-0 left-0" style={{ width: `${progress}%`, background: 'rgba(201,168,76,0.25)' }} />
         <div className="absolute inset-0 flex items-center justify-center gap-px px-2">
-          {Array.from({ length: 55 }).map((_, i) => {
-            const filled = (i / 55) * 100 < progress;
-            const h = 4 + Math.sin(i * 0.7) * 8 + (i % 5) * 1.2;
-            return (
-              <div key={i} style={{ width: 2, height: `${h}px`, background: filled ? 'var(--accent-gold)' : 'var(--border-warm)', borderRadius: 1, flexShrink: 0 }} />
-            );
-          })}
+          {Array.from({ length: 55 }).map((_, i) => (
+            <div key={i} style={{ width: 2, height: `${4 + Math.sin(i * 0.7) * 8 + (i % 5) * 1.2}px`, background: (i / 55) * 100 < progress ? 'var(--accent-gold)' : 'var(--border-warm)', borderRadius: 1, flexShrink: 0 }} />
+          ))}
         </div>
         {progress > 0 && progress < 100 && (
           <div className="absolute top-0 bottom-0 w-0.5" style={{ left: `${progress}%`, background: 'var(--accent-gold)', transform: 'translateX(-50%)' }} />
         )}
       </div>
-
       <div className="flex items-center gap-3">
-        <button
-          onClick={togglePlay}
-          className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:scale-105 flex-shrink-0"
-          style={{ background: 'var(--accent-gold)' }}
-        >
-          {playing
-            ? <Pause size={16} fill="#0d0d0d" stroke="none" />
-            : <Play size={16} fill="#0d0d0d" stroke="none" style={{ marginLeft: 2 }} />}
+        <button onClick={togglePlay} className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:scale-105 flex-shrink-0" style={{ background: 'var(--accent-gold)' }}>
+          {playing ? <Pause size={16} fill="#0d0d0d" stroke="none" /> : <Play size={16} fill="#0d0d0d" stroke="none" style={{ marginLeft: 2 }} />}
         </button>
-        <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)', minWidth: 36 }}>
-          {formatTime(currentTime)}
-        </span>
+        <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)', minWidth: 36 }}>{formatTime(currentTime)}</span>
         <div className="flex-1" />
-        <button
-          onClick={() => setMuted(!muted)}
-          className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors"
-          style={{ color: muted ? '#e85030' : 'var(--text-muted)' }}
-        >
+        <button onClick={() => setMuted(!muted)} className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ color: muted ? '#e85030' : 'var(--text-muted)' }}>
           {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
         </button>
       </div>
@@ -183,7 +157,7 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
   );
 }
 
-// ── Story Text Component ────────────────────────────────────────
+// ── Story Text ───────────────────────────────────────────────────
 function StoryText({ storageKey }: { storageKey: string }) {
   const [text, setText] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -198,43 +172,31 @@ function StoryText({ storageKey }: { storageKey: string }) {
 
   if (loading) return (
     <div className="p-5 rounded-2xl border flex items-center gap-3 text-sm" style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-      <Loader2 size={14} className="animate-spin" />
-      Loading story…
+      <Loader2 size={14} className="animate-spin" /> Loading story…
     </div>
   );
-
   if (!text) return (
     <div className="p-5 rounded-2xl border text-center" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
       <FileText size={24} style={{ color: 'var(--border-warm)', margin: '0 auto 8px' }} />
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Story content unavailable.</p>
     </div>
   );
-
   return (
     <div className="p-6 rounded-2xl border" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
       <div className="flex items-center gap-2 mb-4">
         <BookOpen size={14} style={{ color: 'var(--accent-gold)' }} />
         <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Written Story</span>
-        <span className="text-xs ml-auto" style={{ color: 'var(--text-muted)' }}>
-          {text.trim().split(/\s+/).length} words
-        </span>
+        <span className="text-xs ml-auto" style={{ color: 'var(--text-muted)' }}>{text.trim().split(/\s+/).length} words</span>
       </div>
-      <div
-        className="text-sm leading-relaxed whitespace-pre-wrap"
-        style={{ color: 'var(--foreground)', fontFamily: 'Georgia, serif', lineHeight: 1.9 }}
-      >
+      <div className="text-sm leading-relaxed whitespace-pre-wrap" style={{ color: 'var(--foreground)', fontFamily: 'Georgia, serif', lineHeight: 1.9 }}>
         {text}
       </div>
     </div>
   );
 }
 
-// ── Inline Title Editor ─────────────────────────────────────────
-function TitleEditor({
-  initialTitle,
-  memoryId,
-  onSave,
-}: {
+// ── Inline Title Editor ──────────────────────────────────────────
+function TitleEditor({ initialTitle, memoryId, onSave }: {
   initialTitle: string;
   memoryId: string;
   onSave: (newTitle: string) => void;
@@ -244,46 +206,27 @@ function TitleEditor({
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (editing) inputRef.current?.focus();
-  }, [editing]);
+  useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
 
   const save = useCallback(async () => {
     const trimmed = value.trim();
     if (!trimmed || trimmed === initialTitle) { setEditing(false); setValue(initialTitle); return; }
     setSaving(true);
     try {
-      await fetch(`http://localhost:3000/api/v1/memories/${memoryId}/title`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'x-dev-auth': 'true' },
-        body: JSON.stringify({ encryptedTitle: trimmed, isTitleAiGenerated: false }),
-      });
+      await apiPatch(`/api/v1/memories/${memoryId}/title`, { encryptedTitle: trimmed, isTitleAiGenerated: false });
       onSave(trimmed);
       setEditing(false);
-    } catch {
-      // Non-fatal
-    } finally {
-      setSaving(false);
-    }
+    } catch { /* non-fatal */ } finally { setSaving(false); }
   }, [value, initialTitle, memoryId, onSave]);
 
-  if (!editing) {
-    return (
-      <div className="flex items-start gap-3 group">
-        <h1 className="text-2xl md:text-3xl font-bold leading-tight" style={{ color: 'var(--foreground)', fontFamily: 'Georgia, serif' }}>
-          {value}
-        </h1>
-        <button
-          onClick={() => setEditing(true)}
-          className="opacity-0 group-hover:opacity-100 transition-opacity mt-1 p-1.5 rounded-lg"
-          style={{ color: 'var(--text-muted)' }}
-          title="Edit title"
-        >
-          <PenLine size={15} />
-        </button>
-      </div>
-    );
-  }
+  if (!editing) return (
+    <div className="flex items-start gap-3 group">
+      <h1 className="text-2xl md:text-3xl font-bold leading-tight" style={{ color: 'var(--foreground)', fontFamily: 'Georgia, serif' }}>{value}</h1>
+      <button onClick={() => setEditing(true)} className="opacity-0 group-hover:opacity-100 transition-opacity mt-1 p-1.5 rounded-lg" style={{ color: 'var(--text-muted)' }} title="Edit title">
+        <PenLine size={15} />
+      </button>
+    </div>
+  );
 
   return (
     <div className="flex items-center gap-2">
@@ -293,35 +236,211 @@ function TitleEditor({
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { setEditing(false); setValue(initialTitle); } }}
         className="flex-1 text-2xl font-bold bg-transparent outline-none border-b-2 pb-1"
-        style={{
-          color: 'var(--foreground)',
-          fontFamily: 'Georgia, serif',
-          borderColor: 'var(--accent-gold)',
-        }}
+        style={{ color: 'var(--foreground)', fontFamily: 'Georgia, serif', borderColor: 'var(--accent-gold)' }}
         maxLength={500}
       />
-      <button
-        onClick={save}
-        disabled={saving}
-        className="p-2 rounded-lg transition-colors"
-        style={{ color: '#4caf72' }}
-        title="Save"
-      >
-        <Check size={16} />
-      </button>
-      <button
-        onClick={() => { setEditing(false); setValue(initialTitle); }}
-        className="p-2 rounded-lg transition-colors"
-        style={{ color: 'var(--text-muted)' }}
-        title="Cancel"
-      >
-        <X size={16} />
-      </button>
+      <button onClick={save} disabled={saving} className="p-2 rounded-lg" style={{ color: '#4caf72' }} title="Save"><Check size={16} /></button>
+      <button onClick={() => { setEditing(false); setValue(initialTitle); }} className="p-2 rounded-lg" style={{ color: 'var(--text-muted)' }} title="Cancel"><X size={16} /></button>
     </div>
   );
 }
 
-// ── Main Page ───────────────────────────────────────────────────
+// ── Delete Confirm Modal ─────────────────────────────────────────
+function DeleteModal({ title, onConfirm, onCancel, deleting }: {
+  title: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  deleting: boolean;
+}) {
+  return (
+    <div
+      className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
+      onClick={(e) => { if (e.target === e.currentTarget && !deleting) onCancel(); }}
+    >
+      <div className="modal-card w-full max-w-sm rounded-3xl border p-6" style={{ background: 'var(--surface-2)', borderColor: 'var(--border-warm)' }}>
+        <div className="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: 'rgba(232,80,48,0.12)' }}>
+          <Trash2 size={22} style={{ color: '#e85030' }} />
+        </div>
+        <h2 className="text-lg font-bold text-center mb-2" style={{ color: 'var(--foreground)' }}>Delete Memory?</h2>
+        <p className="text-sm text-center mb-1" style={{ color: 'var(--text-muted)' }}>
+          This will permanently remove
+        </p>
+        <p className="text-sm text-center font-medium mb-5 truncate px-2" style={{ color: 'var(--foreground)' }}>
+          &ldquo;{title}&rdquo;
+        </p>
+        <p className="text-xs text-center mb-6" style={{ color: 'var(--text-muted)' }}>
+          All audio, text, and photos attached to this memory will be deleted. This cannot be undone.
+        </p>
+        <div className="flex gap-3">
+          <button
+            onClick={onCancel}
+            disabled={deleting}
+            className="flex-1 py-3 rounded-xl text-sm border transition-colors"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            disabled={deleting}
+            className="flex-1 py-3 rounded-xl text-sm font-semibold transition-all"
+            style={{ background: deleting ? 'var(--border-warm)' : '#e85030', color: '#fff', opacity: deleting ? 0.7 : 1 }}
+          >
+            {deleting ? 'Deleting…' : 'Delete Forever'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Edit Details Modal ───────────────────────────────────────────
+function EditDetailsModal({ memory, onSave, onClose }: {
+  memory: Memory;
+  onSave: (updated: Partial<Memory>) => void;
+  onClose: () => void;
+}) {
+  const year = new Date(memory.memorizedAt).getFullYear();
+  const [title, setTitle] = useState(memory.encryptedTitle);
+  const [dateInput, setDateInput] = useState(String(year));
+  const [city, setCity] = useState('');
+  const [country, setCountry] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+
+  function parseDateToISO(raw: string): string {
+    const t = raw.trim();
+    if (/^\d{4}$/.test(t)) return new Date(`${t}-01-01T00:00:00.000Z`).toISOString();
+    const d = new Date(t);
+    if (!isNaN(d.getTime())) return d.toISOString();
+    return new Date().toISOString();
+  }
+
+  async function handleSave() {
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) { setErr('Title cannot be empty.'); return; }
+    setSaving(true);
+    setErr('');
+    try {
+      const body: Record<string, unknown> = {
+        encryptedTitle: trimmedTitle,
+        memorizedAt: parseDateToISO(dateInput),
+      };
+      if (city.trim()) body['city'] = city.trim();
+      if (country.trim()) body['country'] = country.trim();
+
+      await apiPatch(`/api/v1/memories/${memory.id}/details`, body);
+      onSave({
+        encryptedTitle: trimmedTitle,
+        memorizedAt: body['memorizedAt'] as string,
+      });
+      onClose();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Failed to update. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
+      onClick={(e) => { if (e.target === e.currentTarget && !saving) onClose(); }}
+    >
+      <div className="modal-card w-full max-w-md rounded-3xl border p-6" style={{ background: 'var(--surface-2)', borderColor: 'var(--border-warm)' }}>
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="text-lg font-bold" style={{ color: 'var(--foreground)' }}>Edit Memory Details</h2>
+          {!saving && (
+            <button onClick={onClose} className="p-1.5 rounded-lg" style={{ color: 'var(--text-muted)' }}>
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        {err && (
+          <div className="mb-4 flex items-center gap-2 px-3 py-2 rounded-xl text-xs" style={{ background: 'rgba(232,80,48,0.08)', color: '#e85030', border: '1px solid rgba(232,80,48,0.2)' }}>
+            <AlertCircle size={13} />{err}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-4 mb-6">
+          {/* Title */}
+          <div>
+            <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Memory title</label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full text-sm px-4 py-3 rounded-xl outline-none border"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--foreground)' }}
+              maxLength={500}
+              autoFocus
+            />
+          </div>
+          {/* When */}
+          <div>
+            <label className="text-xs mb-1.5 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+              <Calendar size={11} /> When did this happen?
+            </label>
+            <input
+              type="text"
+              value={dateInput}
+              onChange={(e) => setDateInput(e.target.value)}
+              placeholder="e.g. 1987, June 1990"
+              className="w-full text-sm px-4 py-3 rounded-xl outline-none border"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--foreground)' }}
+            />
+          </div>
+          {/* Location */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs mb-1.5 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+                <MapPin size={11} /> City
+              </label>
+              <input
+                type="text"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="e.g. Kathmandu"
+                className="w-full text-sm px-3 py-2.5 rounded-xl outline-none border"
+                style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--foreground)' }}
+              />
+            </div>
+            <div>
+              <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Country</label>
+              <input
+                type="text"
+                value={country}
+                onChange={(e) => setCountry(e.target.value)}
+                placeholder="e.g. Nepal"
+                className="w-full text-sm px-3 py-2.5 rounded-xl outline-none border"
+                style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--foreground)' }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex gap-3">
+          <button onClick={onClose} disabled={saving} className="flex-1 py-3 rounded-xl text-sm border" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="flex-1 py-3 rounded-xl text-sm font-semibold"
+            style={{ background: saving ? 'var(--border-warm)' : 'var(--accent-gold)', color: '#0d0d0d' }}
+          >
+            {saving ? 'Saving…' : 'Save Changes'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Main Page ────────────────────────────────────────────────────
 export default function MemoryDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -332,26 +451,42 @@ export default function MemoryDetailPage() {
   const [error, setError] = useState('');
   const [selectedLang, setSelectedLang] = useState('ne-NP');
   const [narratingLang, setNarratingLang] = useState<string | null>(null);
+  const [showDelete, setShowDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [showEdit, setShowEdit] = useState(false);
 
   useEffect(() => {
     if (!memoryId) return;
     apiGet<{ success: boolean; data: Memory }>(`/api/v1/memories/${memoryId}`)
       .then((res) => { setMemory(res.data); setLoading(false); })
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load memory');
-        setLoading(false);
-      });
+      .catch((err) => { setError(err instanceof Error ? err.message : 'Failed to load memory'); setLoading(false); });
   }, [memoryId]);
 
   const handleTitleSave = useCallback((newTitle: string) => {
     if (memory) setMemory({ ...memory, encryptedTitle: newTitle });
   }, [memory]);
 
+  const handleDetailsSave = useCallback((updated: Partial<Memory>) => {
+    if (memory) setMemory({ ...memory, ...updated });
+  }, [memory]);
+
+  async function handleDelete() {
+    if (!memory) return;
+    setDeleting(true);
+    try {
+      await apiDelete(`/api/v1/memories/${memory.id}`);
+      router.push('/vault/timeline');
+    } catch (e) {
+      setDeleting(false);
+      setShowDelete(false);
+      setError(e instanceof Error ? e.message : 'Failed to delete. Try again.');
+    }
+  }
+
   if (loading) {
     return (
       <div className="p-10 flex items-center gap-3" style={{ color: 'var(--text-muted)' }}>
-        <Loader2 size={16} className="animate-spin" />
-        Loading memory…
+        <Loader2 size={16} className="animate-spin" /> Loading memory…
       </div>
     );
   }
@@ -362,8 +497,7 @@ export default function MemoryDetailPage() {
         <Link href="/vault/timeline" className="inline-flex items-center gap-1.5 text-sm mb-6" style={{ color: 'var(--text-muted)' }}>
           <ChevronLeft size={16} /> Back to Timeline
         </Link>
-        <div className="px-4 py-3 rounded-xl flex items-start gap-3 text-sm"
-          style={{ background: 'rgba(232,80,48,0.08)', color: '#e85030', border: '1px solid rgba(232,80,48,0.2)' }}>
+        <div className="px-4 py-3 rounded-xl flex items-start gap-3 text-sm" style={{ background: 'rgba(232,80,48,0.08)', color: '#e85030', border: '1px solid rgba(232,80,48,0.2)' }}>
           <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
           <span>{error || 'Memory not found'}</span>
         </div>
@@ -382,10 +516,40 @@ export default function MemoryDetailPage() {
   return (
     <div className="p-6 md:p-10 max-w-3xl">
 
-      {/* Back */}
-      <Link href="/vault/timeline" className="inline-flex items-center gap-1.5 text-sm mb-6 transition-colors" style={{ color: 'var(--text-muted)' }}>
-        <ChevronLeft size={16} /> Back to Timeline
-      </Link>
+      {/* Back + action bar */}
+      <div className="flex items-center justify-between mb-6">
+        <Link href="/vault/timeline" className="inline-flex items-center gap-1.5 text-sm transition-colors" style={{ color: 'var(--text-muted)' }}>
+          <ChevronLeft size={16} /> Back to Timeline
+        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowEdit(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border transition-colors"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)', background: 'var(--surface)' }}
+            title="Edit memory details"
+            aria-label="Edit memory details"
+          >
+            <Settings2 size={13} /> Edit
+          </button>
+          <button
+            onClick={() => setShowDelete(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border transition-colors"
+            style={{ borderColor: 'rgba(232,80,48,0.3)', color: '#e85030', background: 'rgba(232,80,48,0.05)' }}
+            title="Delete this memory"
+            aria-label="Delete this memory"
+          >
+            <Trash2 size={13} /> Delete
+          </button>
+        </div>
+      </div>
+
+      {/* Error banner */}
+      {error && (
+        <div className="mb-5 px-4 py-3 rounded-xl flex items-start gap-3 text-sm" style={{ background: 'rgba(232,80,48,0.08)', color: '#e85030', border: '1px solid rgba(232,80,48,0.2)' }}>
+          <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{error}</span>
+        </div>
+      )}
 
       {/* Header */}
       <div className="mb-7">
@@ -398,65 +562,46 @@ export default function MemoryDetailPage() {
             {textItem ? <FileText size={12} /> : <Mic size={12} />}
             {textItem ? 'Written' : 'Recorded'} {recordedYear}
           </span>
-          <span
-            className="px-2 py-0.5 rounded-full"
-            style={{
-              background: memory.status === 'READY' ? 'rgba(76,175,114,0.12)' : 'rgba(201,168,76,0.1)',
-              color: memory.status === 'READY' ? '#4caf72' : 'var(--accent-gold)',
-            }}
-          >
+          <span className="px-2 py-0.5 rounded-full" style={{
+            background: memory.status === 'READY' ? 'rgba(76,175,114,0.12)' : 'rgba(201,168,76,0.1)',
+            color: memory.status === 'READY' ? '#4caf72' : 'var(--accent-gold)',
+          }}>
             {memory.status === 'READY' ? '● Ready' : `● ${memory.status}`}
           </span>
           {memory.isMinorTagged && (
-            <span className="px-2 py-0.5 rounded-full" style={{ background: 'rgba(232,80,48,0.1)', color: '#e85030' }}>
-              🔒 Minor protected
-            </span>
+            <span className="px-2 py-0.5 rounded-full" style={{ background: 'rgba(232,80,48,0.1)', color: '#e85030' }}>🔒 Minor protected</span>
           )}
           {memory.isTitleAiGenerated && (
-            <span className="px-2 py-0.5 rounded-full" style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--accent-gold)' }}>
-              🤖 AI title
-            </span>
+            <span className="px-2 py-0.5 rounded-full" style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--accent-gold)' }}>🤖 AI title</span>
           )}
         </div>
       </div>
 
-      {/* ── Text Story (if text memory) ───────────────────── */}
-      {textItem && (
-        <div className="mb-5">
-          <StoryText storageKey={textItem.storageKey} />
-        </div>
-      )}
+      {/* Text Story */}
+      {textItem && <div className="mb-5"><StoryText storageKey={textItem.storageKey} /></div>}
 
-      {/* ── Audio Player (if audio memory) ───────────────── */}
-      {audioItem && (
-        <div className="mb-5">
-          <AudioPlayer storageKey={audioItem.storageKey} />
-        </div>
-      )}
+      {/* Audio Player */}
+      {audioItem && <div className="mb-5"><AudioPlayer storageKey={audioItem.storageKey} /></div>}
 
-      {/* Empty state — no media */}
+      {/* No media */}
       {!audioItem && !textItem && (
         <div className="mb-5 p-5 rounded-2xl border text-center" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
           <FileText size={24} style={{ color: 'var(--border-warm)', margin: '0 auto 8px' }} />
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No content attached to this memory yet.</p>
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No content attached yet.</p>
           <Link href="/record" className="text-xs mt-2 inline-block" style={{ color: 'var(--accent-gold)' }}>+ Add a recording or story</Link>
         </div>
       )}
 
-      {/* ── AI Narration ─────────────────────────────────── */}
+      {/* AI Narration */}
       <div className="p-5 rounded-2xl border mb-5" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
         <div className="flex items-center gap-2 mb-3">
           <Globe size={15} style={{ color: 'var(--accent-gold)' }} />
           <span className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>AI Narration</span>
-          <span className="text-xs px-2 py-0.5 rounded-full ml-auto" style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--accent-gold)' }}>
-            20 languages
-          </span>
+          <span className="text-xs px-2 py-0.5 rounded-full ml-auto" style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--accent-gold)' }}>20 languages</span>
         </div>
-
         <p className="text-xs mb-4 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
           Hear this memory narrated in any language — so your whole family can hear it in their mother tongue.
         </p>
-
         <div className="flex flex-wrap gap-1.5 mb-4">
           {LANGUAGES.map((lang) => {
             const has = memory.narrations.some((n) => n.languageCode === lang.code);
@@ -476,7 +621,6 @@ export default function MemoryDetailPage() {
             );
           })}
         </div>
-
         {existingNarration ? (
           <div className="flex items-center gap-3 p-3 rounded-xl" style={{ background: 'rgba(76,175,114,0.06)', border: '1px solid rgba(76,175,114,0.2)' }}>
             <div className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: 'rgba(76,175,114,0.2)' }}>
@@ -493,9 +637,7 @@ export default function MemoryDetailPage() {
               <Mic size={13} style={{ color: '#0d0d0d' }} />
             </div>
             <div>
-              <p className="text-xs font-medium" style={{ color: 'var(--accent-gold)' }}>
-                Narrating in {LANGUAGES.find(l => l.code === narratingLang)?.name}…
-              </p>
+              <p className="text-xs font-medium" style={{ color: 'var(--accent-gold)' }}>Narrating in {LANGUAGES.find(l => l.code === narratingLang)?.name}…</p>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>AI narration available in V1</p>
             </div>
           </div>
@@ -505,13 +647,12 @@ export default function MemoryDetailPage() {
             className="w-full py-2.5 rounded-xl text-sm font-medium flex items-center justify-center gap-2"
             style={{ background: 'var(--accent-gold)', color: '#0d0d0d' }}
           >
-            <Globe size={15} />
-            Narrate in {LANGUAGES.find(l => l.code === selectedLang)?.name}
+            <Globe size={15} /> Narrate in {LANGUAGES.find(l => l.code === selectedLang)?.name}
           </button>
         )}
       </div>
 
-      {/* ── Photos ───────────────────────────────────────── */}
+      {/* Photos */}
       {photoItems.length > 0 && (
         <div className="mb-5">
           <h3 className="text-sm font-semibold mb-3" style={{ color: 'var(--foreground)' }}>Photos ({photoItems.length})</h3>
@@ -519,20 +660,14 @@ export default function MemoryDetailPage() {
             {photoItems.map((photo) => (
               <div key={photo.id} className="aspect-square rounded-2xl border overflow-hidden" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`${API}/dev-media/${encodeURIComponent(photo.storageKey)}`}
-                  alt="Memory photo"
-                  className="w-full h-full object-cover"
-                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                  crossOrigin="anonymous"
-                />
+                <img src={`${API}/dev-media/${encodeURIComponent(photo.storageKey)}`} alt="Memory photo" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} crossOrigin="anonymous" />
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* ── Transcript placeholder ────────────────────────── */}
+      {/* Transcript */}
       {memory.transcriptAvailable && !textItem && (
         <div className="p-5 rounded-2xl border mb-5" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-2 mb-2">
@@ -540,12 +675,12 @@ export default function MemoryDetailPage() {
             <h3 className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Transcript</h3>
           </div>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            Transcript is available. Full text will be shown once AI processing completes (V1).
+            Transcript available. Full text shown once AI processing completes (V1).
           </p>
         </div>
       )}
 
-      {/* ── Time Lock info ────────────────────────────────── */}
+      {/* Time lock */}
       <div className="flex items-start gap-3 p-4 rounded-xl border" style={{ borderColor: 'var(--border)', background: 'rgba(201,168,76,0.03)' }}>
         <Lock size={13} style={{ color: 'var(--text-muted)', marginTop: 2 }} />
         <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
@@ -555,6 +690,24 @@ export default function MemoryDetailPage() {
         </p>
       </div>
 
+      {/* Delete modal */}
+      {showDelete && (
+        <DeleteModal
+          title={memory.encryptedTitle}
+          onConfirm={handleDelete}
+          onCancel={() => setShowDelete(false)}
+          deleting={deleting}
+        />
+      )}
+
+      {/* Edit details modal */}
+      {showEdit && (
+        <EditDetailsModal
+          memory={memory}
+          onSave={handleDetailsSave}
+          onClose={() => setShowEdit(false)}
+        />
+      )}
     </div>
   );
 }
