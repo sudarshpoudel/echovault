@@ -6,7 +6,7 @@
  */
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { authenticate } from '../../shared/middleware/auth.js';
+import { authenticate, requireUser } from '../../shared/middleware/auth.js';
 import { prisma } from '../../db/prisma.js';
 import { assertVaultAccess } from '../vault/vault.service.js';
 import { NotFoundError } from '../../shared/errors/index.js';
@@ -31,7 +31,7 @@ export async function familyRoutes(app: FastifyInstance): Promise<void> {
     },
     async (request: FastifyRequest, reply: FastifyReply) => {
       const { vaultId } = request.params as { vaultId: string };
-      await assertVaultAccess(vaultId, request.user!.userId);
+      await assertVaultAccess(vaultId, requireUser(request).userId);
 
       const members = await prisma.vaultMember.findMany({
         where: { vaultId },
@@ -80,7 +80,7 @@ export async function familyRoutes(app: FastifyInstance): Promise<void> {
       const { vaultId, memberId } = request.params as { vaultId: string; memberId: string };
       const query = request.query as { page?: number; pageSize?: number };
 
-      await assertVaultAccess(vaultId, request.user!.userId);
+      await assertVaultAccess(vaultId, requireUser(request).userId);
 
       // Verify target member exists in vault
       const member = await prisma.vaultMember.findFirst({
@@ -165,7 +165,7 @@ export async function familyRoutes(app: FastifyInstance): Promise<void> {
       const { vaultId } = request.params as { vaultId: string };
       const query = request.query as { page?: number; pageSize?: number };
 
-      await assertVaultAccess(vaultId, request.user!.userId);
+      await assertVaultAccess(vaultId, requireUser(request).userId);
 
       const page = Math.max(1, query.page ?? 1);
       const pageSize = Math.min(50, query.pageSize ?? 20);

@@ -10,7 +10,7 @@
  */
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { authenticate } from '../../shared/middleware/auth.js';
+import { authenticate, requireUser } from '../../shared/middleware/auth.js';
 import { prisma } from '../../db/prisma.js';
 import { assertVaultAccess } from '../vault/vault.service.js';
 import { generateDownloadSignedUrl } from '../media/storage.service.js';
@@ -79,7 +79,7 @@ export async function narrationRoutes(app: FastifyInstance): Promise<void> {
       });
       if (!memory) throw new NotFoundError('Memory');
 
-      await assertVaultAccess(memory.vaultId, request.user!.userId);
+      await assertVaultAccess(memory.vaultId, requireUser(request).userId);
 
       if (memory.status !== 'READY') {
         throw new ValidationError('Memory is not ready for narration yet');
@@ -96,7 +96,7 @@ export async function narrationRoutes(app: FastifyInstance): Promise<void> {
         logger.audit('narration.requested_for_minor_tagged_memory', {
           memoryId,
           vaultId: memory.vaultId,
-          userId: request.user!.userId,
+          userId: requireUser(request).userId,
         });
       }
 
@@ -128,7 +128,7 @@ export async function narrationRoutes(app: FastifyInstance): Promise<void> {
       logger.info('Narration job queued', {
         memoryId,
         vaultId: memory.vaultId,
-        userId: request.user!.userId,
+        userId: requireUser(request).userId,
       });
 
       return reply.status(202).send({
@@ -172,7 +172,7 @@ export async function narrationRoutes(app: FastifyInstance): Promise<void> {
       });
       if (!narration) throw new NotFoundError('Narration');
 
-      await assertVaultAccess(narration.memory.vaultId, request.user!.userId);
+      await assertVaultAccess(narration.memory.vaultId, requireUser(request).userId);
 
       const signedUrl = await generateDownloadSignedUrl(narration.storageKey);
 

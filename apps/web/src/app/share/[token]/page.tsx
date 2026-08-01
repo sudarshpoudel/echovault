@@ -4,10 +4,11 @@
  */
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Mic, Calendar, Clock, AlertCircle, Play, Pause } from 'lucide-react';
 import { API_BASE } from '@/lib/devSession';
+import Link from 'next/link';
 
 const API = API_BASE;
 
@@ -49,7 +50,10 @@ export default function SharePage() {
   const [progress, setProgress] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const audioRef = useState<HTMLAudioElement | null>(null);
+  // useRef, not useState: the Audio element is an imperative handle, never
+  // rendered. This was previously a useState tuple written to in place
+  // (`audioRef[0] = audio`), which mutates a value React owns.
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -96,9 +100,9 @@ export default function SharePage() {
 
   function initAudio() {
     if (!audioItem) return;
-    const audio = audioRef[0] ?? new Audio(audioItem.url);
-    if (!audioRef[0]) {
-      (audioRef as unknown as [HTMLAudioElement | null])[0] = audio;
+    const audio = audioRef.current ?? new Audio(audioItem.url);
+    if (!audioRef.current) {
+      audioRef.current = audio;
       audio.addEventListener('timeupdate', () => {
         setCurrentTime(audio.currentTime);
         setProgress(audio.duration ? (audio.currentTime / audio.duration) * 100 : 0);
@@ -178,7 +182,8 @@ export default function SharePage() {
               <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Voice Recording</span>
               {duration > 0 && <span className="text-xs ml-auto" style={{ color: 'var(--text-muted)' }}>{formatTime(duration)}</span>}
             </div>
-            <div className="relative h-6 mb-4 rounded-full overflow-hidden cursor-pointer" style={{ background: 'var(--border)' }}
+            <button className="relative h-6 mb-4 rounded-full overflow-hidden cursor-pointer" style={{ background: 'var(--border)' }}
+              type="button"
               onClick={(e) => {
                 const audio = initAudio();
                 if (!audio?.duration) return;
@@ -186,7 +191,7 @@ export default function SharePage() {
                 audio.currentTime = ((e.clientX - rect.left) / rect.width) * audio.duration;
               }}>
               <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${progress}%`, background: 'rgba(201,168,76,0.4)' }} />
-            </div>
+            </button>
             <div className="flex items-center gap-3">
               <button onClick={togglePlay} className="w-10 h-10 rounded-full flex items-center justify-center"
                 style={{ background: 'var(--accent-gold)' }}>
@@ -204,9 +209,9 @@ export default function SharePage() {
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             Shared via EchoVault — Where Memories Live Forever.
           </p>
-          <a href="/" className="text-xs mt-1 inline-block" style={{ color: 'var(--accent-gold)' }}>
+          <Link href="/" className="text-xs mt-1 inline-block" style={{ color: 'var(--accent-gold)' }}>
             Create your own memory vault →
-          </a>
+          </Link>
         </div>
       </div>
     </div>

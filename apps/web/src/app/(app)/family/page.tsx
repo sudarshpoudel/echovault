@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Users, UserPlus, Crown, Eye, Shield, X, Mail, CheckCircle, AlertCircle } from 'lucide-react';
-import { apiGet, apiPost, getDevVaultId } from '@/lib/devSession';
+import { apiGet, getDevVaultId } from '@/lib/devSession';
 
 interface Member {
   userId: string;
@@ -148,6 +148,7 @@ export default function FamilyPage() {
       {/* ── Invite Modal ──────────────────────────────── */}
       {showInvite && (
         <div
+          role="presentation"
           className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)' }}
           onClick={(e) => { if (e.target === e.currentTarget && inviteState !== 'sending') setShowInvite(false); }}
@@ -206,8 +207,8 @@ export default function FamilyPage() {
                 <div className="flex flex-col gap-4 mb-6">
                   {/* Name */}
                   <div>
-                    <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Their name</label>
-                    <input
+                    <label htmlFor="their-name" className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Their name</label>
+                    <input id="their-name"
                       type="text"
                       placeholder="e.g. Mom, Dad, Grandpa"
                       value={inviteName}
@@ -219,10 +220,10 @@ export default function FamilyPage() {
 
                   {/* Email */}
                   <div>
-                    <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Their email address</label>
+                    <label htmlFor="their-email-address" className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Their email address</label>
                     <div className="relative">
                       <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
-                      <input
+                      <input id="their-email-address"
                         type="email"
                         placeholder="family@example.com"
                         value={inviteEmail}
@@ -236,18 +237,19 @@ export default function FamilyPage() {
 
                   {/* Role */}
                   <div>
-                    <label className="text-xs mb-2 block" style={{ color: 'var(--text-muted)' }}>Their role</label>
+                    <label htmlFor="their-role" className="text-xs mb-2 block" style={{ color: 'var(--text-muted)' }}>Their role</label>
                     <div className="flex flex-col gap-2">
                       {ROLE_OPTIONS.map((opt) => (
                         <label
                           key={opt.value}
+                          htmlFor={`role-${opt.value}`}
                           className="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all"
                           style={{
                             borderColor: inviteRole === opt.value ? 'var(--accent-gold)' : 'var(--border)',
                             background: inviteRole === opt.value ? 'rgba(201,168,76,0.05)' : 'var(--surface)',
                           }}
                         >
-                          <input
+                          <input id={`role-${opt.value}`}
                             type="radio"
                             name="role"
                             value={opt.value}

@@ -5,7 +5,7 @@
  */
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Mic, PenLine, SkipForward, RefreshCw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -45,7 +45,8 @@ export default function InterviewPage() {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [showFollowUp, setShowFollowUp] = useState(false);
   const [recordedIds, setRecordedIds] = useState<Set<number>>(new Set());
-  const [skippedIds, setSkippedIds] = useState<Set<number>>(new Set());
+  // Skips are tracked to drive `skip()`; the set itself is not rendered.
+  const [, setSkippedIds] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     const vaultId = getDevVaultId();
@@ -88,7 +89,7 @@ export default function InterviewPage() {
           </h1>
           <p className="text-base leading-relaxed mb-4" style={{ color: 'var(--text-muted)', maxWidth: 420, margin: '0 auto 16px' }}>
             A guided interview with {INTERVIEW_QUESTIONS.length} questions — the ones children always mean to ask but never do.
-            Each question helps you record a memory before it's too late.
+            Each question helps you record a memory before it&apos;s too late.
           </p>
           <p className="text-sm mb-8" style={{ color: 'var(--text-muted)' }}>
             You can record audio, write a story, or skip any question. Take your time. This is not a test.

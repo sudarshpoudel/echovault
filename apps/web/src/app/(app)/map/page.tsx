@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { MapPin, Loader2, Globe, ChevronRight } from 'lucide-react';
+import { MapPin, Loader2, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { apiGet, getDevVaultId } from '@/lib/devSession';
 
@@ -26,51 +26,9 @@ interface MemoryListResponse {
   };
 }
 
-// Rough geo lookup for common countries — used to place pins on simplified map
-const COUNTRY_COORDS: Record<string, { x: number; y: number; emoji: string }> = {
-  'nepal':        { x: 66.5, y: 34.5, emoji: '🇳🇵' },
-  'india':        { x: 64.5, y: 37.5, emoji: '🇮🇳' },
-  'usa':          { x: 20.5, y: 35.5, emoji: '🇺🇸' },
-  'united states':{ x: 20.5, y: 35.5, emoji: '🇺🇸' },
-  'uk':           { x: 47.5, y: 25.0, emoji: '🇬🇧' },
-  'united kingdom':{ x: 47.5, y: 25.0, emoji: '🇬🇧' },
-  'germany':      { x: 50.0, y: 25.5, emoji: '🇩🇪' },
-  'france':       { x: 48.5, y: 27.5, emoji: '🇫🇷' },
-  'japan':        { x: 78.5, y: 31.5, emoji: '🇯🇵' },
-  'china':        { x: 72.0, y: 32.0, emoji: '🇨🇳' },
-  'australia':    { x: 75.0, y: 62.5, emoji: '🇦🇺' },
-  'canada':       { x: 18.0, y: 25.0, emoji: '🇨🇦' },
-  'brazil':       { x: 28.0, y: 58.0, emoji: '🇧🇷' },
-  'nigeria':      { x: 50.0, y: 43.0, emoji: '🇳🇬' },
-  'kenya':        { x: 55.0, y: 46.0, emoji: '🇰🇪' },
-  'south africa': { x: 53.0, y: 63.0, emoji: '🇿🇦' },
-  'russia':       { x: 67.0, y: 20.0, emoji: '🇷🇺' },
-  'indonesia':    { x: 74.5, y: 47.5, emoji: '🇮🇩' },
-  'pakistan':     { x: 63.5, y: 33.5, emoji: '🇵🇰' },
-  'bangladesh':   { x: 67.0, y: 36.0, emoji: '🇧🇩' },
-};
 
-function getCoords(location: string | null): { x: number; y: number; emoji: string } | null {
-  if (!location) return null;
-  const lower = location.toLowerCase();
-  for (const [key, coords] of Object.entries(COUNTRY_COORDS)) {
-    if (lower.includes(key)) return coords;
-  }
-  return null;
-}
-
-// Minimal world map SVG paths (simplified continents)
-const WORLD_PATH = `
-  M 20 32 Q 25 28 30 30 Q 35 25 40 27 Q 38 35 35 40 Q 30 42 25 40 Z
-  M 47 23 Q 55 20 62 22 Q 60 32 55 35 Q 50 33 47 28 Z
-  M 62 28 Q 72 25 80 30 Q 82 40 78 45 Q 70 48 62 42 Q 60 36 62 28 Z
-  M 50 38 Q 58 36 62 40 Q 60 48 55 50 Q 50 50 48 45 Z
-  M 62 30 Q 70 26 78 28 Q 80 35 76 42 Q 70 44 64 40 Z
-  M 22 28 Q 28 22 32 24 Q 30 30 28 34 Q 24 35 22 32 Z
-  M 73 44 Q 80 42 85 46 Q 84 54 80 58 Q 74 58 72 52 Z
-  M 25 50 Q 32 46 36 50 Q 35 60 30 62 Q 25 62 23 56 Z
-  M 52 42 Q 58 40 62 44 Q 60 54 56 58 Q 52 56 50 50 Z
-`;
+// NOTE: getCoords() and WORLD_PATH were removed — both were dead code from an
+// earlier map iteration and the pins below are hardcoded demo data.
 
 interface PinMemory {
   id: string;
@@ -185,7 +143,8 @@ export default function MapPage() {
 
         {/* Memory pins */}
         {!loading && pins.map((pin, i) => (
-          <div
+          <button
+            type="button"
             key={pin.id}
             className="pin-drop absolute cursor-pointer"
             style={{
@@ -215,7 +174,7 @@ export default function MapPage() {
             <div className="w-0.5 h-2 mx-auto" style={{ background: 'var(--accent-gold)' }} />
             {/* Dot */}
             <div className="w-1.5 h-1.5 rounded-full mx-auto" style={{ background: 'var(--accent-gold)' }} />
-          </div>
+          </button>
         ))}
 
         {/* Loading overlay */}
@@ -277,7 +236,8 @@ export default function MapPage() {
         </h2>
         <div className="flex flex-col gap-3">
           {(isDemo ? DEMO_PINS : DEMO_PINS).map((pin) => (
-            <div
+            <button
+              type="button"
               key={pin.id}
               className="flex items-center gap-4 p-4 rounded-2xl border cursor-pointer transition-all memory-glow"
               style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -291,7 +251,7 @@ export default function MapPage() {
                 </p>
               </div>
               <MapPin size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
-            </div>
+            </button>
           ))}
         </div>
 

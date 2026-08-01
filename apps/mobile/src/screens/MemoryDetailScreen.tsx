@@ -20,6 +20,7 @@ import { Colors, Spacing, Radius } from '../theme';
 import { WaveformBar } from '../components/WaveformBar';
 import { NarrationPlayer } from '../components/NarrationPlayer';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
+import type { AppNavigation } from '../navigation/RootNavigator';
 
 // Placeholder memory data
 const MEMORY = {
@@ -44,16 +45,18 @@ But I was happy. I was so happy. I would walk to work every morning and think, t
 };
 
 interface Props {
-  navigation: any;
+  navigation: AppNavigation;
   route: { params: { memoryId: string } };
 }
 
 export function MemoryDetailScreen({ navigation }: Props) {
   const player = useAudioPlayer(MEMORY.audioUri);
 
-  async function handleNarration(memoryId: string, langCode: string) {
+  async function handleNarration(_memoryId: string, _langCode: string) {
     // TODO: call API to queue narration job, then poll for signed audio URL
-    await new Promise((resolve) => setTimeout(resolve, 1500)); // simulate
+    // setTimeout's callback takes no arguments, so the Promise executor's
+    // resolve cannot be passed directly under strict checking.
+    await new Promise<void>((resolve) => { setTimeout(() => resolve(), 1500); }); // simulate
   }
 
   return (
@@ -88,7 +91,7 @@ export function MemoryDetailScreen({ navigation }: Props) {
           />
           <View style={styles.playerControls}>
             <TouchableOpacity
-              onPress={player.state === 'playing' ? player.pause : player.play}
+              onPress={() => { void (player.state === 'playing' ? player.pause() : player.play()); }}
               style={styles.playButton}
             >
               <Text style={styles.playButtonIcon}>

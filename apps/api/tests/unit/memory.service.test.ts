@@ -20,7 +20,6 @@ const mockNarrationDeleteMany = jest.fn();
 const mockAssertVaultAccess = jest.fn();
 const mockDeleteObject = jest.fn();
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const txClient: any = {
   mediaItem: { deleteMany: mockMediaDeleteMany },
   narration: { deleteMany: mockNarrationDeleteMany },
@@ -28,7 +27,6 @@ const txClient: any = {
   vault: { findUnique: mockPrismaVaultFindUnique, update: mockPrismaVaultUpdate },
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockTransaction = jest.fn(async (arg: any) =>
   typeof arg === 'function' ? arg(txClient) : Promise.all(arg)
 );

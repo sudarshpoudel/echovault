@@ -4,13 +4,23 @@
     "target": "ESNext",
     "lib": ["ESNext"],
     "jsx": "react-native",
-    "module": "bundler",
+    "module": "preserve",
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "resolveJsonModule": true,
-    "baseUrl": ".",
+    // Consistent with apps/api and packages/crypto-core. Third-party React Native
+    // declaration files are not this repository's to fix.
+    "skipLibCheck": true,
     "paths": {
+      // This app is on React 18 (its Expo SDK's pairing) while apps/web is on
+      // React 19, so the workspace root hoists @types/react 19. Packages like
+      // @react-navigation also hoist and resolve "react" against the root copy,
+      // producing two incompatible React type identities and the misleading
+      // "cannot be used as a JSX component" errors. Pin resolution to this app's
+      // own copy. Remove once mobile and web share a React major.
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
       "@/*": ["./src/*"],
       "@echovault/shared-types": ["../../packages/shared-types/src/index.ts"]
     }

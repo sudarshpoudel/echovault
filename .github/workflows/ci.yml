@@ -30,10 +30,10 @@ jobs:
         run: npm ci --workspaces
 
       - name: TypeScript compilation check
-        run: npm run typecheck --workspaces
+        run: npm run typecheck --workspaces --if-present
 
       - name: ESLint (includes privacy log scanner)
-        run: npm run lint --workspaces
+        run: npm run lint --workspaces --if-present
 
       - name: Commit message format check
         if: github.event_name == 'pull_request'
@@ -165,8 +165,14 @@ jobs:
       - name: Install dependencies
         run: npm ci --workspaces
 
+      # `tsc` needs the generated Prisma client. Generation reads only the schema —
+      # no database required — so it must happen before the build, not with the
+      # migration step further down.
+      - name: Generate Prisma client
+        run: cd apps/api && npx prisma generate
+
       - name: Build packages
-        run: npm run build --workspaces
+        run: npm run build --workspaces --if-present
 
       # The PostgreSQL baseline is generated from the schema when absent, so this
       # job exercises the real target engine instead of skipping silently.
@@ -217,7 +223,7 @@ jobs:
       - name: Install & build
         run: |
           npm ci --workspaces
-          npm run build --workspaces
+          npm run build --workspaces --if-present
 
       - name: Build API Docker image
         run: |

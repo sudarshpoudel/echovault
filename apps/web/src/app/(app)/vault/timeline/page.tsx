@@ -128,16 +128,14 @@ export default function TimelinePage() {
     setSelected(new Set(filtered.map((m) => m.id)));
   }
 
-  function clearSelection() {
-    setSelected(new Set());
-  }
-
-  function exitSelectMode() {
+  // useCallback so it can be a stable dependency of handleBulkDelete rather than
+  // being silently omitted from the dependency array.
+  const exitSelectMode = useCallback(() => {
     setSelectMode(false);
-    clearSelection();
+    setSelected(new Set());
     setShowBulkConfirm(false);
     setBulkError('');
-  }
+  }, []);
 
   const handleBulkDelete = useCallback(async () => {
     setBulkDeleting(true);
@@ -177,7 +175,7 @@ export default function TimelinePage() {
     setBulkDeleting(false);
     setShowBulkConfirm(false);
     exitSelectMode();
-  }, [selected]);
+  }, [selected, exitSelectMode]);
 
   return (
     <div className="p-6 md:p-10 max-w-3xl">
@@ -363,7 +361,7 @@ export default function TimelinePage() {
                         style={{
                           background: isSelected ? 'rgba(201,168,76,0.06)' : 'var(--surface)',
                           borderColor: isSelected ? 'var(--accent-gold)' : 'var(--border)',
-                          // @ts-ignore — CSS variable ring color
+                          // @ts-expect-error — CSS variable ring color
                           '--tw-ring-color': 'var(--accent-gold)',
                         }}
                       >
@@ -444,6 +442,7 @@ export default function TimelinePage() {
       {/* ── Bulk Delete Confirm Modal ─────────────────────── */}
       {showBulkConfirm && (
         <div
+          role="presentation"
           className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
           onClick={(e) => { if (e.target === e.currentTarget && !bulkDeleting) setShowBulkConfirm(false); }}

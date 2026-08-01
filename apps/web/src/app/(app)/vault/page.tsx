@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Clock, Mic, Image as ImageIcon, Lock, Users, Plus, ChevronRight, Activity } from 'lucide-react';
+import { Clock, Mic, Users, ChevronRight, Activity } from 'lucide-react';
 import { apiGet, getDevVaultId, getDevSession } from '@/lib/devSession';
 
 interface MemoryListData {
@@ -87,7 +87,7 @@ export default function VaultPage() {
           {session?.name ? `${session.name}'s Vault` : 'My Vault'}
         </h1>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-          Everything you've preserved, in one place.
+          Everything you&apos;ve preserved, in one place.
         </p>
       </div>
 

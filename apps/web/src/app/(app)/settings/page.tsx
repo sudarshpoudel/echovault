@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Shield, Bell, Download, Trash2, Lock, Globe, Sun, Moon, LogOut, UserCheck, HeartHandshake, AlertCircle, CheckCircle2, Plane } from 'lucide-react';
-import { clearDevSession, getDevSession, getDevVaultId, apiGet, apiPatch } from '@/lib/devSession';
+import { clearDevSession, useDevSession, useDevVaultId, getDevVaultId, apiGet, apiPatch } from '@/lib/devSession';
 
 interface MemoryListResponse {
   success: boolean;
@@ -28,9 +28,11 @@ function applyTheme(theme: Theme) {
 
 export default function SettingsPage() {
   const router = useRouter();
-  const [session, setSession] = useState<{ name: string; email: string } | null>(null);
-  const [vaultId, setVaultId] = useState<string | null>(null);
-  const [theme, setTheme] = useState<Theme>('dark');
+  const session = useDevSession();
+  const vaultId = useDevVaultId();
+  // Lazy initialiser rather than an effect: the stored theme is known at first
+  // render on the client, so copying it in afterwards only causes a flash.
+  const [theme, setTheme] = useState<Theme>(getStoredTheme);
 
   // T19: Memory Guardian
   const [guardianEmail, setGuardianEmail] = useState('');
@@ -94,22 +96,20 @@ export default function SettingsPage() {
     }
   }
 
+  // One effect per concern, each with an honest dependency list. These were a
+  // single mount-only effect whose dependency array lied about what it read.
   useEffect(() => {
-    setSession(getDevSession() as { name: string; email: string } | null);
-    const vid = getDevVaultId();
-    setVaultId(vid);
-    const stored = getStoredTheme();
-    setTheme(stored);
-    applyTheme(stored);
+    applyTheme(theme);
+  }, [theme]);
 
+  useEffect(() => {
     // Read the real bereavement flag. The toggle used to be local state only, so
     // it could disagree with the server in both directions.
-    if (vid) {
-      apiGet<{ success: boolean; data: { isInBereavementMode: boolean } }>(`/api/v1/vaults/${vid}`)
-        .then((res) => setBereavementMode(res.data.isInBereavementMode))
-        .catch(() => { /* leave the toggle off; the API is the source of truth */ });
-    }
-  }, []);
+    if (!vaultId) return;
+    apiGet<{ success: boolean; data: { isInBereavementMode: boolean } }>(`/api/v1/vaults/${vaultId}`)
+      .then((res) => setBereavementMode(res.data.isInBereavementMode))
+      .catch(() => { /* leave the toggle off; the API is the source of truth */ });
+  }, [vaultId]);
 
   function toggleTheme() {
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
@@ -146,7 +146,8 @@ export default function SettingsPage() {
           Appearance
         </p>
         <div className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
-          <div
+          <button
+            type="button"
             className="flex items-center gap-4 p-4 cursor-pointer transition-colors hover:bg-white/[0.02]"
             style={{ background: 'var(--surface)' }}
             onClick={toggleTheme}
@@ -176,7 +177,7 @@ export default function SettingsPage() {
                 }}
               />
             </div>
-          </div>
+          </button>
         </div>
       </div>
 
@@ -250,7 +251,7 @@ export default function SettingsPage() {
             </div>
             {guardianSaved && (
               <p className="text-xs mt-2" style={{ color: '#4caf72' }}>
-                ✓ {guardianEmail} is held in this screen's local prototype state only
+                ✓ {guardianEmail} is held in this screen&apos;s local prototype state only
               </p>
             )}
           </div>
@@ -378,7 +379,7 @@ export default function SettingsPage() {
           {[
             { icon: Globe, label: 'Default Narration Language', desc: 'Nepali (नेपाली)', badge: 'Change', badgeColor: 'var(--accent-gold)' },
             { icon: Bell, label: 'Memory Reminders', desc: 'Get nudged to record more stories', badge: 'V1', badgeColor: 'var(--text-muted)' },
-          ].map((item, i) => {
+          ].map((item) => {
             const Icon = item.icon;
             return (
               <div

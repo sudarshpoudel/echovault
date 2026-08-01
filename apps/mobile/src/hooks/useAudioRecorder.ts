@@ -40,7 +40,7 @@ export function useAudioRecorder(): AudioRecorderResult {
     return () => {
       // Cleanup on unmount — never leave recording active
       if (recordingRef.current) {
-        recordingRef.current.stopAndUnloadAsync().catch(() => {});
+        recordingRef.current.stopAndUnloadAsync().catch(() => { /* cleanup: teardown failures are not actionable */ });
       }
       if (timerRef.current) clearInterval(timerRef.current);
     };
@@ -109,7 +109,7 @@ export function useAudioRecorder(): AudioRecorderResult {
   const discard = useCallback(async () => {
     if (recordingRef.current) {
       if (timerRef.current) clearInterval(timerRef.current);
-      await recordingRef.current.stopAndUnloadAsync().catch(() => {});
+      await recordingRef.current.stopAndUnloadAsync().catch(() => { /* cleanup: teardown failures are not actionable */ });
       recordingRef.current = null;
     }
     setDurationMs(0);

@@ -5,7 +5,7 @@
  * Bound to 127.0.0.1 — NEVER 0.0.0.0
  */
 
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyHelmet from '@fastify/helmet';
 import fastifyCors from '@fastify/cors';
 import fastifyMultipart from '@fastify/multipart';
@@ -33,6 +33,87 @@ import { logger } from './shared/logger/index.js';
 // ── Dev mode local media paths ────────────────────────────────
 const __devDir = dirname(fileURLToPath(import.meta.url));
 const DEV_MEDIA_DIR = resolve(__devDir, '..', 'dev-media');
+
+/** A single uploaded file, fully buffered. Dev mode only. */
+interface DevUploadedFile {
+  filename: string;
+  mimetype: string;
+  buffer: Buffer;
+}
+
+/**
+ * Drain a multipart request into its fields and its first file.
+ * Extracted from the upload handler so the handler reads as a sequence of steps.
+ */
+async function readMultipart(
+  request: FastifyRequest
+): Promise<{ fields: Record<string, string>; file: DevUploadedFile | null }> {
+  const fields: Record<string, string> = {};
+  let file: DevUploadedFile | null = null;
+
+  for await (const part of request.parts()) {
+    if (part.type === 'field') {
+      fields[part.fieldname] = String(part.value);
+    } else if (part.type === 'file' && !file) {
+      const chunks: Buffer[] = [];
+      for await (const chunk of part.file) chunks.push(chunk as Buffer);
+      file = {
+        filename: part.filename ?? 'recording',
+        mimetype: part.mimetype ?? 'audio/webm',
+        buffer: Buffer.concat(chunks),
+      };
+    }
+  }
+
+  return { fields, file };
+}
+
+/**
+ * Dev mode has no AI pipeline, so an upload marks its memory ready immediately
+ * and records the media row itself.
+ *
+ * Failure here is non-fatal by design: the file is already on disk and the
+ * memory simply stays in PROCESSING, which the user can retry.
+ */
+async function recordDevUpload(
+  memoryId: string,
+  mediaType: string,
+  storageKey: string,
+  file: DevUploadedFile
+): Promise<void> {
+  try {
+    const { prisma } = await import('./db/prisma.js');
+    const isText = mediaType === 'TEXT';
+
+    await prisma.memory.update({
+      where: { id: memoryId },
+      data: {
+        status: 'READY',
+        // A TEXT memory's body is already readable text, so a transcript
+        // genuinely exists for it. Audio and video have none until the
+        // transcription worker is implemented — this previously read
+        // `mediaType === 'TEXT' ? false : false`, which blocked every memory
+        // and made narration unreachable for all of them.
+        transcriptAvailable: isText,
+      },
+    });
+
+    await prisma.mediaItem.create({
+      data: {
+        memoryId,
+        mediaType: isText ? 'TEXT' : (mediaType as 'AUDIO' | 'VIDEO' | 'PHOTO'),
+        storageKey,
+        mimeType: isText ? 'text/plain' : file.mimetype,
+        fileSizeBytes: BigInt(file.buffer.length),
+        sortOrder: 0,
+      },
+    });
+
+    logger.audit('memory.ready_dev_mode', { memoryId, mediaType });
+  } catch {
+    logger.error('Dev mode auto-ready failed', { memoryId });
+  }
+}
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -219,73 +300,19 @@ export async function buildApp(): Promise<FastifyInstance> {
       '/api/v1/media/upload',
       { onRequest: authenticate },
       async (request, reply) => {
-        // Collect all parts — fields first, then the file
-        const fields: Record<string, string> = {};
-        let fileData: { filename: string; mimetype: string; buffer: Buffer } | null = null;
-
-        for await (const part of request.parts()) {
-          if (part.type === 'field') {
-            fields[part.fieldname] = String(part.value);
-          } else if (part.type === 'file' && !fileData) {
-            // Buffer the file content
-            const chunks: Buffer[] = [];
-            for await (const chunk of part.file) {
-              chunks.push(chunk as Buffer);
-            }
-            fileData = { filename: part.filename ?? 'recording', mimetype: part.mimetype ?? 'audio/webm', buffer: Buffer.concat(chunks) };
-          }
-        }
-
-        if (!fileData) {
+        const { fields, file } = await readMultipart(request);
+        if (!file) {
           return reply.status(400).send({ error: 'No file uploaded' });
         }
 
         const memoryId = fields['memoryId'] ?? 'unknown';
         const mediaType = fields['mediaType'] ?? 'AUDIO'; // TEXT | AUDIO | VIDEO | PHOTO
-        const safeFilename = `${memoryId}_${Date.now()}_${fileData.filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-        const filePath = join(DEV_MEDIA_DIR, safeFilename);
+        const safeFilename = `${memoryId}_${Date.now()}_${file.filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 
-        writeFileSync(filePath, fileData.buffer);
+        writeFileSync(join(DEV_MEDIA_DIR, safeFilename), file.buffer);
 
-        // For TEXT memories the content is already written to the file above —
-        // no further processing needed in dev mode (AI pipeline reads it in production)
-
-        // DEV MODE: immediately mark memory as READY (no AI pipeline)
         if (memoryId !== 'unknown') {
-          try {
-            const { prisma } = await import('./db/prisma.js');
-            await prisma.memory.update({
-              where: { id: memoryId },
-              data: {
-                status: 'READY',
-                // A TEXT memory's body is already readable text, so a transcript
-                // genuinely exists for it. Audio and video have none until the
-                // transcription worker is implemented — this previously read
-                // `mediaType === 'TEXT' ? false : false`, which blocked every
-                // memory and made narration unreachable for all of them.
-                transcriptAvailable: mediaType === 'TEXT',
-              },
-            });
-
-            // Create a MediaItem record — mediaType carries forward as-is
-            await prisma.mediaItem.create({
-              data: {
-                memoryId,
-                // Only AUDIO, VIDEO, PHOTO are valid enum values — TEXT is stored as AUDIO type
-                // with a distinct mimeType so the UI can distinguish
-                mediaType: mediaType === 'TEXT' ? 'TEXT' : (mediaType as 'AUDIO' | 'VIDEO' | 'PHOTO'),
-                storageKey: safeFilename,
-                mimeType: mediaType === 'TEXT' ? 'text/plain' : (fileData?.mimetype ?? 'audio/webm'),
-                fileSizeBytes: BigInt(fileData.buffer.length),
-                sortOrder: 0,
-              },
-            });
-
-            logger.audit('memory.ready_dev_mode', { memoryId, mediaType });
-          } catch (e) {
-            // Non-fatal — memory stays in PROCESSING, user can refresh
-            logger.error('Dev mode auto-ready failed', { memoryId });
-          }
+          await recordDevUpload(memoryId, mediaType, safeFilename, file);
         }
 
         logger.info('Dev media direct upload saved', { memoryId, mediaType, info: safeFilename });

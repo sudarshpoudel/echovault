@@ -3,7 +3,7 @@
  */
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { authenticate } from '../../shared/middleware/auth.js';
+import { authenticate, requireUser } from '../../shared/middleware/auth.js';
 import {
   createMemory,
   getMemory,
@@ -68,7 +68,7 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
 
       const result = await createMemory({
         ...body,
-        createdByUserId: request.user!.userId,
+        createdByUserId: requireUser(request).userId,
       });
 
       return reply.status(201).send({
@@ -93,7 +93,7 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
     },
     async (request: FastifyRequest, reply: FastifyReply) => {
       const { memoryId } = request.params as { memoryId: string };
-      const memory = await getMemory(memoryId, request.user!.userId);
+      const memory = await getMemory(memoryId, requireUser(request).userId);
       return reply.send({ success: true, data: memory, requestId: request.id });
     }
   );
@@ -127,7 +127,7 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
 
       const result = await listMemories({
         vaultId: query.vaultId,
-        requestingUserId: request.user!.userId,
+        requestingUserId: requireUser(request).userId,
         page: query.page,
         pageSize: query.pageSize,
         yearFilter: query.year,
@@ -170,7 +170,7 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
         memoryId,
         encryptedTitle,
         isTitleAiGenerated ?? false,
-        request.user!.userId
+        requireUser(request).userId
       );
 
       return reply.send({
@@ -218,7 +218,7 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
 
       await updateMemoryDetails({
         memoryId,
-        requestingUserId: request.user!.userId,
+        requestingUserId: requireUser(request).userId,
         ...body,
       });
 
@@ -244,7 +244,7 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
     },
     async (request: FastifyRequest, reply: FastifyReply) => {
       const { memoryId } = request.params as { memoryId: string };
-      await deleteMemory(memoryId, request.user!.userId);
+      await deleteMemory(memoryId, requireUser(request).userId);
       return reply.status(200).send({
         success: true,
         data: { message: 'Memory deleted' },

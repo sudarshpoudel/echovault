@@ -5,7 +5,6 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Upload, CheckCircle2, AlertCircle, ChevronLeft, X, Loader2 } from 'lucide-react';
 import { apiPost, apiUpload, getDevVaultId } from '@/lib/devSession';
@@ -31,7 +30,6 @@ function guessTitle(filename: string): string {
 }
 
 export default function BulkImportPage() {
-  const router = useRouter();
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [importing, setImporting] = useState(false);
   const [done, setDone] = useState(false);

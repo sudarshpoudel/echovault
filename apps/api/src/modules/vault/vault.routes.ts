@@ -3,7 +3,7 @@
  */
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { authenticate } from '../../shared/middleware/auth.js';
+import { authenticate, requireUser } from '../../shared/middleware/auth.js';
 import {
   createVault,
   getVault,
@@ -41,7 +41,7 @@ export async function vaultRoutes(app: FastifyInstance): Promise<void> {
       const result = await createVault({
         encryptedName,
         encryptedOwnerDisplayName,
-        ownerUserId: request.user!.userId,
+        ownerUserId: requireUser(request).userId,
       });
 
       return reply.status(201).send({
@@ -66,7 +66,7 @@ export async function vaultRoutes(app: FastifyInstance): Promise<void> {
     },
     async (request: FastifyRequest, reply: FastifyReply) => {
       const { vaultId } = request.params as { vaultId: string };
-      const vault = await getVault(vaultId, request.user!.userId);
+      const vault = await getVault(vaultId, requireUser(request).userId);
       return reply.send({ success: true, data: vault, requestId: request.id });
     }
   );
@@ -103,7 +103,7 @@ export async function vaultRoutes(app: FastifyInstance): Promise<void> {
 
       await inviteMember({
         vaultId,
-        invitingUserId: request.user!.userId,
+        invitingUserId: requireUser(request).userId,
         inviteeKeycloakId: body.inviteeKeycloakId,
         encryptedDisplayName: body.encryptedDisplayName,
         role: body.role,
@@ -139,7 +139,7 @@ export async function vaultRoutes(app: FastifyInstance): Promise<void> {
       const { vaultId } = request.params as { vaultId: string };
       const { enabled } = request.body as { enabled: boolean };
 
-      const result = await setBereavementMode(vaultId, request.user!.userId, enabled);
+      const result = await setBereavementMode(vaultId, requireUser(request).userId, enabled);
 
       return reply.send({
         success: true,
@@ -171,7 +171,7 @@ export async function vaultRoutes(app: FastifyInstance): Promise<void> {
     },
     async (request: FastifyRequest, reply: FastifyReply) => {
       const { vaultId, memberId } = request.params as { vaultId: string; memberId: string };
-      await markMemberDeceased(vaultId, memberId, request.user!.userId);
+      await markMemberDeceased(vaultId, memberId, requireUser(request).userId);
       return reply.send({
         success: true,
         data: { message: 'Member marked as deceased. Bereavement mode activated.' },

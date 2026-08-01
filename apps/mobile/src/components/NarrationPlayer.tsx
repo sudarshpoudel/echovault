@@ -115,7 +115,7 @@ export function NarrationPlayer({ memoryId, onRequestNarration }: Props) {
         </View>
       ) : (
         <TouchableOpacity
-          onPress={handleNarrate}
+          onPress={() => { void handleNarrate(); }}
           disabled={isLoading}
           style={[styles.narrateButton, isLoading && { opacity: 0.7 }]}
         >

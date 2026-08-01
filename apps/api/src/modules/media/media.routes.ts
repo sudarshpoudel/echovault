@@ -14,7 +14,7 @@
  */
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { authenticate } from '../../shared/middleware/auth.js';
+import { authenticate, requireUser } from '../../shared/middleware/auth.js';
 import { prisma } from '../../db/prisma.js';
 import { assertVaultAccess } from '../vault/vault.service.js';
 import {
@@ -90,8 +90,11 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
         sortOrder?: number;
       };
 
-      // Validate MIME type
-      if (!ALLOWED_MIME_TYPES[body.mimeType]) {
+      // Validate MIME type. Bind the extension here rather than asserting
+      // non-null further down — the guard and the value it justifies belong
+      // together, otherwise a later edit can separate them silently.
+      const extension = ALLOWED_MIME_TYPES[body.mimeType];
+      if (!extension) {
         throw new ValidationError(`Unsupported media type: ${body.mimeType}`);
       }
 
@@ -117,7 +120,7 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
       });
       if (!memory) throw new NotFoundError('Memory');
 
-      await assertVaultAccess(memory.vaultId, request.user!.userId, 'MEMBER');
+      await assertVaultAccess(memory.vaultId, requireUser(request).userId, 'MEMBER');
 
       // Enforce photo count limit
       if (
@@ -130,7 +133,6 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
       }
 
       // Create media item record — status pending until upload confirmed
-      const extension = ALLOWED_MIME_TYPES[body.mimeType]!;
       const mediaId = crypto.randomUUID();
       const storageKey = buildStorageKey(memory.vaultId, body.memoryId, mediaId, extension);
 
@@ -154,7 +156,7 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
           mediaId,
           memoryId: body.memoryId,
           vaultId: memory.vaultId,
-          userId: request.user!.userId,
+          userId: requireUser(request).userId,
         });
       }
 
@@ -194,7 +196,7 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
       });
       if (!mediaItem) throw new NotFoundError('Media item');
 
-      await assertVaultAccess(mediaItem.memory.vaultId, request.user!.userId, 'MEMBER');
+      await assertVaultAccess(mediaItem.memory.vaultId, requireUser(request).userId, 'MEMBER');
 
       const uploadComplete = await verifyUploadComplete(mediaItem.storageKey);
       if (!uploadComplete) {
@@ -219,7 +221,7 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
         mediaId,
         memoryId: mediaItem.memoryId,
         vaultId: mediaItem.memory.vaultId,
-        userId: request.user!.userId,
+        userId: requireUser(request).userId,
       });
 
       return reply.send({
@@ -265,14 +267,14 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
         logger.audit('security.canary_record_accessed', {
           mediaId,
           vaultId: mediaItem.memory.vaultId,
-          userId: request.user!.userId,
+          userId: requireUser(request).userId,
           eventType: 'INSIDER_THREAT_DETECTED',
         });
         // Return 404 to not reveal it's a canary
         throw new NotFoundError('Media item');
       }
 
-      await assertVaultAccess(mediaItem.memory.vaultId, request.user!.userId);
+      await assertVaultAccess(mediaItem.memory.vaultId, requireUser(request).userId);
 
       const signedUrl = await generateDownloadSignedUrl(mediaItem.storageKey);
 

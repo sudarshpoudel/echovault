@@ -151,6 +151,20 @@ export async function authenticate(
 }
 
 /**
+ * Read the authenticated user, or fail closed.
+ *
+ * Handlers previously wrote `requireUser(request).userId`. That assertion is a promise
+ * to the compiler that the value cannot be absent, justified only by a hook
+ * registered elsewhere — nothing enforces it, and a route registered without the
+ * hook would dereference undefined at runtime. This turns the promise into a
+ * check: wrong wiring produces a 401, not a crash.
+ */
+export function requireUser(request: FastifyRequest): AuthenticatedUser {
+  if (!request.user) throw new UnauthorizedError();
+  return request.user;
+}
+
+/**
  * Require a specific role — use after authenticate middleware
  */
 export function requireRole(role: string) {

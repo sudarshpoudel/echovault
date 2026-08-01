@@ -4,7 +4,7 @@
  */
 'use client';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Mic, Square, Upload, MapPin, Calendar, User,
@@ -151,7 +151,30 @@ interface CreateMemoryResponse {
   data: { memoryId: string };
 }
 
+/**
+ * useSearchParams() opts a component out of static prerendering, and Next requires
+ * an explicit Suspense boundary to mark where that bail-out happens. Without it
+ * `next build` fails while prerendering /record, so the production build could not
+ * complete at all — dev mode never surfaces this.
+ */
 export default function RecordPage() {
+  return (
+    <Suspense fallback={<RecordPageFallback />}>
+      <RecordPageContent />
+    </Suspense>
+  );
+}
+
+function RecordPageFallback() {
+  return (
+    <div className="p-6 md:p-10 max-w-2xl">
+      <div className="h-8 w-48 rounded-lg mb-3" style={{ background: 'var(--surface)' }} />
+      <div className="h-4 w-72 rounded-lg" style={{ background: 'var(--surface)' }} />
+    </div>
+  );
+}
+
+function RecordPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // T10: ?quick=1 → "Before I Forget" — instant-capture mode (Write tab, autofilled title)
@@ -178,6 +201,12 @@ export default function RecordPage() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const audioRef = useRef<Blob | null>(null);
+  // The recorded Blob stays in a ref so buffering does not re-render, but whether
+  // one exists drives what the UI shows — that is render state. Reading
+  // audioRef.current during render made the Save button depend on a value React
+  // does not track, so it could show the wrong thing until some other state
+  // change happened to re-render.
+  const [hasRecording, setHasRecording] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Upload mode
@@ -198,6 +227,7 @@ export default function RecordPage() {
     // Reset audio state when switching away from audio
     if (m !== 'audio') {
       audioRef.current = null;
+      setHasRecording(false);
       setElapsed(0);
       if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
       mediaRecorderRef.current?.stop();
@@ -216,6 +246,7 @@ export default function RecordPage() {
       recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
       recorder.onstop = () => {
         audioRef.current = new Blob(chunksRef.current, { type: 'audio/webm' });
+        setHasRecording(true);
         stream.getTracks().forEach((t) => t.stop());
         setState('recorded');
       };
@@ -237,6 +268,7 @@ export default function RecordPage() {
 
   const reRecord = useCallback(() => {
     audioRef.current = null;
+    setHasRecording(false);
     setElapsed(0);
     setState('idle');
   }, []);
@@ -251,7 +283,7 @@ export default function RecordPage() {
 
   // Determine if save is ready
   const canSave = state !== 'saving' && (
-    (mode === 'audio' && (audioRef.current !== null)) ||
+    (mode === 'audio' && hasRecording) ||
     (mode === 'text' && storyText.trim().length > 10) ||
     (mode === 'upload' && uploadedFile !== null)
   );
@@ -480,7 +512,7 @@ export default function RecordPage() {
                 <Square size={24} fill="#fff" stroke="none" />
               </button>
             )}
-            {(state === 'recorded' || state === 'error') && audioRef.current && (
+            {(state === 'recorded' || state === 'error') && hasRecording && (
               <div className="flex gap-3 items-center">
                 <button
                   onClick={reRecord}
@@ -709,10 +741,10 @@ export default function RecordPage() {
 
           {/* Language */}
           <div className="pt-1">
-            <label className="text-xs mb-2 block" style={{ color: 'var(--text-muted)' }}>
+            <label htmlFor="ai-narration-language" className="text-xs mb-2 block" style={{ color: 'var(--text-muted)' }}>
               AI Narration Language
             </label>
-            <select
+            <select id="ai-narration-language"
               value={selectedLang}
               onChange={(e) => setSelectedLang(e.target.value)}
               className="w-full bg-transparent text-sm border rounded-xl px-3 py-2.5 outline-none"

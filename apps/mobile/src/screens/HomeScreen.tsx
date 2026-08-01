@@ -16,6 +16,7 @@ import {
 import { Colors, Spacing, Radius } from '../theme';
 import { MemoryCard } from '../components/MemoryCard';
 import type { MemoryCardData } from '../components/MemoryCard';
+import type { AppNavigation } from '../navigation/RootNavigator';
 
 // Placeholder data — replaced by API calls
 const RECENT_MEMORIES: MemoryCardData[] = [
@@ -53,7 +54,7 @@ const RECENT_MEMORIES: MemoryCardData[] = [
 ];
 
 interface Props {
-  navigation: any;
+  navigation: AppNavigation;
 }
 
 export function HomeScreen({ navigation }: Props) {

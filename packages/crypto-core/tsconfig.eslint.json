@@ -1,0 +1,8 @@
+{
+  // tsconfig.json excludes tests/ because they are not part of the build, but
+  // type-aware lint rules need every linted file inside a project.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["src", "tests"],
+  "exclude": ["node_modules", "dist"]
+}

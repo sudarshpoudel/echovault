@@ -35,17 +35,22 @@ async function start(): Promise<void> {
   }
 }
 
-// Graceful shutdown
-process.on('SIGTERM', async () => {
-  logger.info('SIGTERM received — shutting down gracefully');
-  await prisma.$disconnect();
+// Graceful shutdown.
+//
+// process.on expects a void-returning listener. Passing an async function hands
+// it a Promise it will never await, so a rejection during shutdown would become
+// an unhandled rejection instead of being logged. Do the awaiting ourselves.
+async function shutdown(signal: string): Promise<void> {
+  logger.info(`${signal} received — shutting down gracefully`);
+  try {
+    await prisma.$disconnect();
+  } catch (err) {
+    logger.error('Error while disconnecting the database during shutdown', { err });
+  }
   process.exit(0);
-});
+}
 
-process.on('SIGINT', async () => {
-  logger.info('SIGINT received — shutting down gracefully');
-  await prisma.$disconnect();
-  process.exit(0);
-});
+process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
+process.on('SIGINT', () => { void shutdown('SIGINT'); });
 
 void start();

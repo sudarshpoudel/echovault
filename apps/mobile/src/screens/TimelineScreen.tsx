@@ -16,10 +16,11 @@ import {
 import { Colors, Spacing, Radius } from '../theme';
 import { MemoryCard } from '../components/MemoryCard';
 import type { MemoryCardData } from '../components/MemoryCard';
+import type { AppNavigation } from '../navigation/RootNavigator';
 
 const PEOPLE_FILTERS = ['All', 'Dad', 'Mom', 'Family', 'Grandpa', 'Grandma'];
 
-const TIMELINE: Array<{ decade: string; memories: MemoryCardData[] }> = [
+const TIMELINE: { decade: string; memories: MemoryCardData[] }[] = [
   {
     decade: '1980s',
     memories: [
@@ -82,7 +83,7 @@ const TIMELINE: Array<{ decade: string; memories: MemoryCardData[] }> = [
 ];
 
 interface Props {
-  navigation: any;
+  navigation: AppNavigation;
 }
 
 export function TimelineScreen({ navigation }: Props) {

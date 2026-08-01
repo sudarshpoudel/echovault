@@ -42,6 +42,7 @@ This is the operational truth document. It deliberately distinguishes working lo
 - Development routes and production-oriented routes still form two different media products, although both now require authentication and signed access.
 - The mobile package combines Expo Router configuration with a manual React Navigation entry structure.
 - The AI service says jobs are queued, but there is no durable queue worker implementation.
+- Web accessibility lint rules are enforced at error severity and currently pass: form controls are labelled, interactive elements are reachable by keyboard, and dialogs close with Escape. This is lint-level conformance only — it is not an audit, and no assistive-technology testing with real users has been done.
 
 ## Definition of production-ready
 

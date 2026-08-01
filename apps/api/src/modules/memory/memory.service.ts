@@ -9,6 +9,7 @@
  * - Blind indexes used for all searchable fields — never plaintext
  */
 
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../db/prisma.js';
 import { config } from '../../config/index.js';
 import { generateBlindIndex } from '@echovault/crypto-core';
@@ -51,6 +52,52 @@ export interface CreateMemoryInput {
   } | null;
 }
 
+/**
+ * Derive the keyed lookup indexes for a memory's searchable metadata.
+ * Extracted so createMemory reads as a sequence of steps rather than a wall of
+ * conditionals, and so the same derivation is testable on its own.
+ */
+function buildSearchIndexes(
+  vaultId: string,
+  input: Pick<CreateMemoryInput, 'memorizedAt' | 'countryCode' | 'city'>
+): { yearBlindIndex: string | null; countryBlindIndex: string | null; cityBlindIndex: string | null } {
+  const signingKey = config.crypto.vaultSigningKey;
+  const index = (value: string): string => generateBlindIndex(value, vaultId, signingKey);
+
+  return {
+    yearBlindIndex: input.memorizedAt
+      ? index(new Date(input.memorizedAt).getFullYear().toString())
+      : null,
+    countryBlindIndex: input.countryCode ? index(input.countryCode.toLowerCase()) : null,
+    cityBlindIndex: input.city ? index(input.city.toLowerCase()) : null,
+  };
+}
+
+/**
+ * An age lock must carry the field its type depends on, or it silently never
+ * unlocks. Validated before write, not at read time.
+ */
+function assertAgeLockIsUsable(ageLock: CreateMemoryInput['ageLock']): void {
+  if (!ageLock) return;
+  if (ageLock.type === 'DATE' && !ageLock.unlockDate) {
+    throw new ValidationError('Age lock of type DATE requires unlockDate');
+  }
+  if (ageLock.type === 'AGE' && !ageLock.unlockAgeYears) {
+    throw new ValidationError('Age lock of type AGE requires unlockAgeYears');
+  }
+}
+
+/** Age-lock columns for a create, or their null equivalents. */
+function ageLockColumns(ageLock: CreateMemoryInput['ageLock']) {
+  return {
+    status: ageLock ? ('AGE_LOCKED' as const) : ('PROCESSING' as const),
+    ageLockType: ageLock?.type ?? null,
+    ageLockDate: ageLock?.unlockDate ? new Date(ageLock.unlockDate) : null,
+    ageLockAgeYears: ageLock?.unlockAgeYears ?? null,
+    ageLockTargetUserId: ageLock?.targetUserId ?? null,
+  };
+}
+
 export async function createMemory(input: CreateMemoryInput): Promise<{ memoryId: string }> {
   // assertVaultAccess resolves Keycloak ID → DB user ID and returns it
   const { userId: dbUserId } = await assertVaultAccess(input.vaultId, input.createdByUserId, 'MEMBER');
@@ -67,34 +114,8 @@ export async function createMemory(input: CreateMemoryInput): Promise<{ memoryId
     });
   }
 
-  const signingKey = config.crypto.vaultSigningKey;
-
-  // Generate blind indexes for searchable metadata
-  const yearBlindIndex = input.memorizedAt
-    ? generateBlindIndex(
-        new Date(input.memorizedAt).getFullYear().toString(),
-        input.vaultId,
-        signingKey
-      )
-    : null;
-
-  const countryBlindIndex = input.countryCode
-    ? generateBlindIndex(input.countryCode.toLowerCase(), input.vaultId, signingKey)
-    : null;
-
-  const cityBlindIndex = input.city
-    ? generateBlindIndex(input.city.toLowerCase(), input.vaultId, signingKey)
-    : null;
-
-  // Validate age lock
-  if (input.ageLock) {
-    if (input.ageLock.type === 'DATE' && !input.ageLock.unlockDate) {
-      throw new ValidationError('Age lock of type DATE requires unlockDate');
-    }
-    if (input.ageLock.type === 'AGE' && !input.ageLock.unlockAgeYears) {
-      throw new ValidationError('Age lock of type AGE requires unlockAgeYears');
-    }
-  }
+  assertAgeLockIsUsable(input.ageLock);
+  const searchIndexes = buildSearchIndexes(input.vaultId, input);
 
   const memory = await prisma.memory.create({
     data: {
@@ -109,15 +130,9 @@ export async function createMemory(input: CreateMemoryInput): Promise<{ memoryId
       city: input.city ?? null,
       country: input.country ?? null,
       countryCode: input.countryCode ?? null,
-      yearBlindIndex,
-      countryBlindIndex,
-      cityBlindIndex,
+      ...searchIndexes,
       isMinorTagged: input.isMinorTagged ?? false,
-      status: input.ageLock ? 'AGE_LOCKED' : 'PROCESSING',
-      ageLockType: input.ageLock?.type ?? null,
-      ageLockDate: input.ageLock?.unlockDate ? new Date(input.ageLock.unlockDate) : null,
-      ageLockAgeYears: input.ageLock?.unlockAgeYears ?? null,
-      ageLockTargetUserId: input.ageLock?.targetUserId ?? null,
+      ...ageLockColumns(input.ageLock),
     },
     select: { id: true },
   });
@@ -300,7 +315,7 @@ export async function listMemories(input: ListMemoriesInput) {
       const { mediaItems, ...rest } = m;
       return {
         ...rest,
-        hasAudio: (mediaItems as Array<{ mediaType: string }>).some((mi) => mi.mediaType === 'AUDIO'),
+        hasAudio: (mediaItems as { mediaType: string }[]).some((mi) => mi.mediaType === 'AUDIO'),
       };
     }),
     total,
@@ -485,6 +500,53 @@ function parseDateInput(raw: string): Date {
   );
 }
 
+/**
+ * Build the update payload from the fields the caller actually supplied.
+ *
+ * Every branch is "was this field provided?", so extracting them keeps the
+ * caller readable and puts each field's derived index next to the field it comes
+ * from.
+ *
+ * FIXED HERE: `countryBlindIndex` is derived from `countryCode`, but was
+ * previously written under the `country` branch. Updating `countryCode` alone
+ * left the index stale, and updating `country` alone wiped it — so country
+ * filtering silently stopped matching. The index now moves with its source.
+ */
+function buildMemoryUpdatePayload(
+  vaultId: string,
+  input: UpdateMemoryDetailsInput
+): Prisma.MemoryUpdateInput {
+  const signingKey = config.crypto.vaultSigningKey;
+  const index = (value: string): string => generateBlindIndex(value, vaultId, signingKey);
+  const data: Prisma.MemoryUpdateInput = {};
+
+  if (input.encryptedTitle !== undefined) {
+    data.encryptedTitle = input.encryptedTitle;
+    data.isTitleAiGenerated = false;
+  }
+  if (input.memorizedAt !== undefined) {
+    const parsed = parseDateInput(input.memorizedAt);
+    data.memorizedAt = parsed;
+    data.yearBlindIndex = index(parsed.getFullYear().toString());
+  }
+  if (input.city !== undefined) {
+    data.city = input.city || null;
+    data.cityBlindIndex = input.city ? index(input.city.toLowerCase()) : null;
+  }
+  if (input.country !== undefined) {
+    data.country = input.country || null;
+  }
+  if (input.countryCode !== undefined) {
+    data.countryCode = input.countryCode || null;
+    data.countryBlindIndex = input.countryCode ? index(input.countryCode.toLowerCase()) : null;
+  }
+  if (input.isMinorTagged !== undefined) {
+    data.isMinorTagged = input.isMinorTagged;
+  }
+
+  return data;
+}
+
 export async function updateMemoryDetails(input: UpdateMemoryDetailsInput): Promise<void> {
   const memory = await prisma.memory.findUnique({
     where: { id: input.memoryId },
@@ -494,50 +556,7 @@ export async function updateMemoryDetails(input: UpdateMemoryDetailsInput): Prom
 
   await assertVaultAccess(memory.vaultId, input.requestingUserId, 'MEMBER');
 
-  const signingKey = config.crypto.vaultSigningKey;
-
-  // Recompute blind indexes for any updated searchable fields
-  const yearBlindIndex = input.memorizedAt
-    ? generateBlindIndex(
-        parseDateInput(input.memorizedAt).getFullYear().toString(),
-        memory.vaultId,
-        signingKey
-      )
-    : undefined;
-
-  const countryBlindIndex = input.countryCode
-    ? generateBlindIndex(input.countryCode.toLowerCase(), memory.vaultId, signingKey)
-    : undefined;
-
-  const cityBlindIndex = input.city
-    ? generateBlindIndex(input.city.toLowerCase(), memory.vaultId, signingKey)
-    : undefined;
-
-  // Build update payload — only include fields that were provided
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const data: Record<string, any> = {};
-  if (input.encryptedTitle !== undefined) {
-    data['encryptedTitle'] = input.encryptedTitle;
-    data['isTitleAiGenerated'] = false;
-  }
-  if (input.memorizedAt !== undefined) {
-    data['memorizedAt'] = parseDateInput(input.memorizedAt);
-    data['yearBlindIndex'] = yearBlindIndex;
-  }
-  if (input.city !== undefined) {
-    data['city'] = input.city || null;
-    data['cityBlindIndex'] = cityBlindIndex ?? null;
-  }
-  if (input.country !== undefined) {
-    data['country'] = input.country || null;
-    data['countryBlindIndex'] = countryBlindIndex ?? null;
-  }
-  if (input.countryCode !== undefined) {
-    data['countryCode'] = input.countryCode || null;
-  }
-  if (input.isMinorTagged !== undefined) {
-    data['isMinorTagged'] = input.isMinorTagged;
-  }
+  const data = buildMemoryUpdatePayload(memory.vaultId, input);
 
   if (Object.keys(data).length === 0) {
     throw new ValidationError('No fields to update');

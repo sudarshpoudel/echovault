@@ -26,6 +26,7 @@ import { Colors, Spacing, Radius } from '../theme';
 import { RecordButton } from '../components/RecordButton';
 import { WaveformBar } from '../components/WaveformBar';
 import { useAudioRecorder } from '../hooks/useAudioRecorder';
+import type { AppNavigation } from '../navigation/RootNavigator';
 
 const LANGUAGES = [
   { code: 'ne-NP', flag: '🇳🇵', name: 'Nepali' },
@@ -51,7 +52,7 @@ const LANGUAGES = [
 ] as const;
 
 interface Props {
-  navigation: any;
+  navigation: AppNavigation;
 }
 
 export function RecordScreen({ navigation }: Props) {
@@ -138,7 +139,7 @@ export function RecordScreen({ navigation }: Props) {
 
             {/* Record button */}
             <View style={styles.buttonRow}>
-              <RecordButton state={recorder.state} onPress={handleRecordPress} />
+              <RecordButton state={recorder.state} onPress={() => { void handleRecordPress(); }} />
             </View>
 
             {/* State hint */}
@@ -152,7 +153,7 @@ export function RecordScreen({ navigation }: Props) {
             {/* Re-record option */}
             {recorder.state === 'stopped' && (
               <TouchableOpacity
-                onPress={() => { setAudioUri(null); setShowForm(false); recorder.discard(); }}
+                onPress={() => { setAudioUri(null); setShowForm(false); void recorder.discard(); }}
                 style={styles.rerecord}
               >
                 <Text style={styles.rerecordText}>↩ Re-record</Text>
@@ -227,7 +228,7 @@ export function RecordScreen({ navigation }: Props) {
                 ))}
               </ScrollView>
 
-              <TouchableOpacity style={styles.saveButton} onPress={handleSave}>
+              <TouchableOpacity style={styles.saveButton} onPress={() => { void handleSave(); }}>
                 <Text style={styles.saveButtonText}>
                   Save Memory · Narrate in {selectedLangData?.flag} {selectedLangData?.name}
                 </Text>

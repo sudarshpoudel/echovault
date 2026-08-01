@@ -73,8 +73,8 @@ export default function LoginPage() {
 
         <form onSubmit={handleLogin} className="flex flex-col gap-4">
           <div>
-            <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>Your name</label>
-            <input
+            <label htmlFor="your-name" className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>Your name</label>
+            <input id="your-name"
               type="text"
               placeholder="e.g. Darsan"
               value={name}
@@ -85,8 +85,8 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>Email address</label>
-            <input
+            <label htmlFor="email-address" className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>Email address</label>
+            <input id="email-address"
               type="email"
               placeholder="your@email.com"
               value={email}

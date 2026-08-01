@@ -178,7 +178,9 @@ function AudioPlayer({ src }: { src: string }) {
 
   return (
     <div className="p-5 rounded-2xl border" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
-      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+      {/* eslint-disable-next-line jsx-a11y/media-has-caption -- a family voice
+          recording has no caption track to reference. The accessibility answer for
+          this content is the transcript feature, tracked in IMPLEMENTATION_STATUS. */}
       <audio ref={audioRef} src={audioUrl} preload="metadata" muted={muted} crossOrigin="anonymous" />
       <div className="flex items-center gap-2 mb-4">
         <Mic size={13} style={{ color: 'var(--accent-gold)' }} />
@@ -201,7 +203,17 @@ function AudioPlayer({ src }: { src: string }) {
       )}
 
       {/* Scrubber with T11 chapter markers */}
-      <div className="relative h-8 mb-4 cursor-pointer rounded-lg overflow-hidden" style={{ background: 'var(--border)' }} onClick={seek}>
+        <div className="relative h-8 mb-4 cursor-pointer rounded-lg overflow-hidden" style={{ background: 'var(--border)' }} onClick={seek}
+          role="slider" tabIndex={0}
+          aria-label="Seek within the recording"
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}
+          onKeyDown={(e) => {
+            const audio = audioRef.current;
+            if (!audio || !Number.isFinite(audio.duration)) return;
+            if (e.key === 'ArrowRight') { e.preventDefault(); audio.currentTime = Math.min(audio.duration, audio.currentTime + 5); }
+            if (e.key === 'ArrowLeft') { e.preventDefault(); audio.currentTime = Math.max(0, audio.currentTime - 5); }
+          }}
+        >
         <div className="absolute inset-y-0 left-0" style={{ width: `${progress}%`, background: 'rgba(201,168,76,0.25)' }} />
         <div className="absolute inset-0 flex items-center justify-center gap-px px-2">
           {Array.from({ length: 55 }).map((_, i) => (
@@ -345,6 +357,7 @@ function DeleteModal({ title, onConfirm, onCancel, deleting }: {
 }) {
   return (
     <div
+      role="presentation"
       className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
       onClick={(e) => { if (e.target === e.currentTarget && !deleting) onCancel(); }}
@@ -436,6 +449,7 @@ function EditDetailsModal({ memory, onSave, onClose }: {
 
   return (
     <div
+      role="presentation"
       className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
       onClick={(e) => { if (e.target === e.currentTarget && !saving) onClose(); }}
@@ -459,8 +473,8 @@ function EditDetailsModal({ memory, onSave, onClose }: {
         <div className="flex flex-col gap-4 mb-6">
           {/* Title */}
           <div>
-            <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Memory title</label>
-            <input
+            <label htmlFor="memory-title" className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Memory title</label>
+            <input id="memory-title"
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -472,10 +486,10 @@ function EditDetailsModal({ memory, onSave, onClose }: {
           </div>
           {/* When */}
           <div>
-            <label className="text-xs mb-1.5 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+            <label htmlFor="when-did-this-happen" className="text-xs mb-1.5 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
               <Calendar size={11} /> When did this happen?
             </label>
-            <input
+            <input id="when-did-this-happen"
               type="text"
               value={dateInput}
               onChange={(e) => setDateInput(e.target.value)}
@@ -487,10 +501,10 @@ function EditDetailsModal({ memory, onSave, onClose }: {
           {/* Location */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs mb-1.5 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+              <label htmlFor="city" className="text-xs mb-1.5 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
                 <MapPin size={11} /> City
               </label>
-              <input
+              <input id="city"
                 type="text"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
@@ -500,8 +514,8 @@ function EditDetailsModal({ memory, onSave, onClose }: {
               />
             </div>
             <div>
-              <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Country</label>
-              <input
+              <label htmlFor="country" className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Country</label>
+              <input id="country"
                 type="text"
                 value={country}
                 onChange={(e) => setCountry(e.target.value)}
@@ -850,7 +864,7 @@ export default function MemoryDetailPage() {
             {photoItems.map((photo) => (
               <div key={photo.id} className="aspect-square rounded-2xl border overflow-hidden" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photo.url} alt="Memory photo" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} crossOrigin="anonymous" />
+                <img src={photo.url} alt={`Attached to ${memory.encryptedTitle}`} className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} crossOrigin="anonymous" />
               </div>
             ))}
           </div>

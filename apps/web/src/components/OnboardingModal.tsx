@@ -5,24 +5,41 @@
  */
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Mic, BookOpen, Shield, X, ChevronRight, Wand2 } from 'lucide-react';
 import Link from 'next/link';
 
 const ONBOARDING_KEY = 'echovault_onboarding_done';
 
-export function useOnboardingState() {
-  const [show, setShow] = useState(false);
+const onboardingListeners = new Set<() => void>();
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const done = localStorage.getItem(ONBOARDING_KEY);
-    if (!done) setShow(true);
-  }, []);
+function emitOnboardingChange(): void {
+  for (const listener of onboardingListeners) listener();
+}
+
+function subscribeToOnboarding(listener: () => void): () => void {
+  onboardingListeners.add(listener);
+  window.addEventListener('storage', listener);
+  return () => {
+    onboardingListeners.delete(listener);
+    window.removeEventListener('storage', listener);
+  };
+}
+
+export function useOnboardingState() {
+  // Read the flag from localStorage directly rather than copying it into state
+  // inside an effect. The effect version rendered once as "hidden", then again
+  // as "visible", which is both a wasted render and a visible flash.
+  const dismissed = useSyncExternalStore(
+    subscribeToOnboarding,
+    () => localStorage.getItem(ONBOARDING_KEY) !== null,
+    () => true // server render: never flash the modal before hydration
+  );
+  const show = !dismissed;
 
   function dismiss() {
     localStorage.setItem(ONBOARDING_KEY, '1');
-    setShow(false);
+    emitOnboardingChange();
   }
 
   return { show, dismiss };

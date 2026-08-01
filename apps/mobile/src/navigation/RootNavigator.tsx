@@ -6,7 +6,9 @@
  */
 
 import React from 'react';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createNativeStackNavigator, type NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { CompositeNavigationProp } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { NavigationContainer } from '@react-navigation/native';
 import { Text } from 'react-native';
@@ -18,6 +20,10 @@ import { TimelineScreen } from '../screens/TimelineScreen';
 import { MemoryDetailScreen } from '../screens/MemoryDetailScreen';
 
 // ── Tab Param List ─────────────────────────────────────────────────────────────
+// These must stay type aliases, not interfaces. React Navigation constrains param
+// lists to ParamListBase, which requires an implicit index signature — type
+// aliases satisfy that, interfaces do not. Narrow, load-bearing exception.
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
 export type TabParamList = {
   Home: undefined;
   Timeline: undefined;
@@ -25,6 +31,7 @@ export type TabParamList = {
 };
 
 // ── Root Stack Param List ──────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
 export type RootStackParamList = {
   Tabs: undefined;
   MemoryDetail: { memoryId: string };
@@ -32,6 +39,22 @@ export type RootStackParamList = {
   Settings: undefined;
   Upload: undefined;
 };
+
+/**
+ * Navigation prop shared by the screens.
+ *
+ * Screens previously declared `navigation: any`, which discarded the param lists
+ * defined right above — a typo in a route name or a missing param compiled fine
+ * and failed at runtime. Typing it immediately surfaced one such bug: HomeScreen
+ * navigates to "Record", which lives in the tab navigator, not the stack.
+ *
+ * Screens rendered inside the tabs can reach both navigators, so the prop is the
+ * composite of the two rather than either one alone.
+ */
+export type AppNavigation = CompositeNavigationProp<
+  BottomTabNavigationProp<TabParamList>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
 
 const Tab = createBottomTabNavigator<TabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();

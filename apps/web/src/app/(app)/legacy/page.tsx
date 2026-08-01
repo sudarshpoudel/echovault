@@ -121,7 +121,9 @@ function LegacyConceptPage() {
 export default function LastMemoryPage() {
   const [step, setStep] = useState<LegacyStep>('intro');
   const [message, setMessage] = useState<Partial<LegacyMessage>>({});
-  const [thoughtIdx] = useState(Math.floor(Math.random() * OPENING_THOUGHTS.length));
+  // Lazy initialiser: Math.random() is impure, so calling it inline during render
+  // makes the render non-deterministic and breaks under StrictMode double-render.
+  const [thoughtIdx] = useState(() => Math.floor(Math.random() * OPENING_THOUGHTS.length));
 
   if (!LEGACY_PROTOTYPE_ENABLED) return <LegacyConceptPage />;
 
@@ -261,11 +263,11 @@ export default function LastMemoryPage() {
         <div className="flex flex-col gap-4 mb-6">
           {/* Recipient */}
           <div>
-            <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>
+            <label htmlFor="who-is-this-message-for" className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>
               <Users size={11} style={{ display: 'inline', marginRight: 4 }} />
               Who is this message for?
             </label>
-            <input
+            <input id="who-is-this-message-for"
               type="text"
               placeholder="e.g. My son Aryan, My unborn grandchildren, My daughter"
               value={message.recipient ?? ''}
@@ -277,11 +279,11 @@ export default function LastMemoryPage() {
 
           {/* Occasion */}
           <div>
-            <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>
+            <label htmlFor="when-should-this-be-unsealed" className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>
               <Lock size={11} style={{ display: 'inline', marginRight: 4 }} />
               When should this be unsealed?
             </label>
-            <select
+            <select id="when-should-this-be-unsealed"
               value={message.occasion ?? ''}
               onChange={(e) => setMessage({ ...message, occasion: e.target.value })}
               className="w-full text-sm px-4 py-3 rounded-xl border outline-none"
@@ -309,8 +311,8 @@ export default function LastMemoryPage() {
         {message.type === 'letter' && (
           <>
             <div className="mb-4">
-              <label className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Your message</label>
-              <textarea
+              <label htmlFor="your-message" className="text-xs mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Your message</label>
+              <textarea id="your-message"
                 rows={8}
                 placeholder={`Dear ${message.recipient || 'my family'},\n\nI want you to know…`}
                 value={message.content ?? ''}

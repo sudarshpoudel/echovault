@@ -1,0 +1,28 @@
+{
+  // This package had no tsconfig at all. `tsc --noEmit` therefore printed its help
+  // text and exited 0, so the typecheck gate passed without checking anything, and
+  // `npm run build` emitted nothing even though package.json points main/types at
+  // dist/. Mirrors packages/crypto-core so both shared packages build alike.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+    "outDir": "dist",
+    "rootDir": "src",
+    "isolatedModules": true,
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist"]
+}

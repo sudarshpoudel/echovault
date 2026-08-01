@@ -120,7 +120,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             background: 'var(--accent-gold)',
             boxShadow: '0 8px 32px rgba(201,168,76,0.4)',
             // Focus ring color
-            // @ts-ignore
+            // @ts-expect-error - lucide-react icon components accept SVG props not present in its published types
             '--tw-ring-color': 'var(--accent-gold)',
           }}
           aria-label="Record a memory"

@@ -124,9 +124,8 @@ describe('PRIVACY REGRESSION SUITE', () => {
         method: 'GET',
         url: '/api/v1/nonexistent-route-xyz',
       });
-      const body = JSON.parse(res.body);
-      // Fastify v5 returns 404 without error.message in default handler
-      // Key check: no stack traces or system info leaked
+      // Fastify v5's default 404 handler returns no error.message, so there is
+      // nothing to parse — the assertions below are on the raw body.
       expect(res.body).not.toMatch(/at Object\./);
       expect(res.body).not.toMatch(/prisma/i);
       expect(res.body).not.toMatch(/node_modules/);

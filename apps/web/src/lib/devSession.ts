@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 /**
  * Dev Session — client-side auth for local dev mode (no Keycloak)
  *
@@ -28,11 +30,13 @@ export function getDevSession(): DevSession | null {
 
 export function setDevSession(session: DevSession): void {
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  emitSessionChange();
 }
 
 export function clearDevSession(): void {
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem(VAULT_KEY);
+  emitSessionChange();
 }
 
 export function getDevVaultId(): string | null {
@@ -42,10 +46,73 @@ export function getDevVaultId(): string | null {
 
 export function setDevVaultId(vaultId: string): void {
   localStorage.setItem(VAULT_KEY, vaultId);
+  emitSessionChange();
 }
 
 export function isSignedIn(): boolean {
   return getDevSession() !== null && getDevVaultId() !== null;
+}
+
+
+// ─────────────────────────────────────────────────────────────
+// React bindings
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Subscribe to localStorage changes made through this module.
+ *
+ * These values live outside React, so reading them in an effect and calling
+ * setState is the wrong shape: it renders once with a wrong value, then again
+ * with the right one, and React's `set-state-in-effect` rule flags it. It also
+ * misses updates made in another tab.
+ *
+ * useSyncExternalStore is the supported way to read an external value: one
+ * render on the client, an SSR snapshot that matches the server, and cross-tab
+ * updates for free.
+ */
+const listeners = new Set<() => void>();
+
+function emitSessionChange(): void {
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  window.addEventListener('storage', listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener('storage', listener);
+  };
+}
+
+/** Cached so useSyncExternalStore sees a stable reference between renders. */
+let sessionSnapshot: DevSession | null = null;
+let sessionSnapshotRaw: string | null = null;
+
+function getSessionSnapshot(): DevSession | null {
+  const raw = localStorage.getItem(SESSION_KEY);
+  if (raw !== sessionSnapshotRaw) {
+    sessionSnapshotRaw = raw;
+    sessionSnapshot = raw ? (JSON.parse(raw) as DevSession) : null;
+  }
+  return sessionSnapshot;
+}
+
+/** The server has no localStorage, so it renders the signed-out shape. */
+function getServerSnapshot(): DevSession | null {
+  return null;
+}
+
+export function useDevSession(): DevSession | null {
+  return useSyncExternalStore(subscribe, getSessionSnapshot, getServerSnapshot);
+}
+
+export function useDevVaultId(): string | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => localStorage.getItem(VAULT_KEY),
+    () => null
+  );
 }
 
 // ── API helpers — all calls go to localhost:3000 ───────────────

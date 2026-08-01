@@ -49,7 +49,9 @@ export function useAudioPlayer(uri: string | null): AudioPlayerResult {
       },
     ).then(({ sound }) => {
       if (!mounted) {
-        sound.unloadAsync();
+        // Unmounted before the sound finished loading — discard it. Nothing can
+        // act on a failure here, but the promise must not float.
+        void sound.unloadAsync();
         return;
       }
       soundRef.current = sound;
@@ -60,7 +62,7 @@ export function useAudioPlayer(uri: string | null): AudioPlayerResult {
 
     return () => {
       mounted = false;
-      soundRef.current?.unloadAsync().catch(() => {});
+      soundRef.current?.unloadAsync().catch(() => { /* cleanup: teardown failures are not actionable */ });
       soundRef.current = null;
     };
   }, [uri]);

@@ -8,7 +8,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Clock, Mic, ImageIcon, ArrowRight, Plus, Zap, Sparkles, AlertTriangle } from 'lucide-react';
-import { getDevSession, getDevVaultId, clearDevSession, apiGet } from '@/lib/devSession';
+import { useDevSession, getDevVaultId, clearDevSession, apiGet } from '@/lib/devSession';
 import OnboardingModal, { useOnboardingState } from '@/components/OnboardingModal';
 
 interface Memory {
@@ -70,9 +70,9 @@ function findThisDayMemories(memories: Memory[]): Memory[] {
 }
 
 export default function DashboardPage() {
+  const session = useDevSession();
   const router = useRouter();
   const { show: showOnboarding, dismiss: dismissOnboarding } = useOnboardingState();
-  const [session, setSession] = useState<{ name: string } | null>(null);
   const [memories, setMemories] = useState<Memory[]>([]);
   const [vault, setVault] = useState<VaultResponse['data'] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,15 +82,13 @@ export default function DashboardPage() {
   const memoryGaps = useMemo(() => detectMemoryGaps(memories), [memories]);
 
   useEffect(() => {
-    const s = getDevSession();
     const vaultId = getDevVaultId();
 
-    if (!s || !vaultId) {
+    if (!session || !vaultId) {
       router.push('/signup');
       return;
     }
 
-    setSession(s);
 
     async function load() {
       try {
@@ -107,7 +105,7 @@ export default function DashboardPage() {
       }
     }
     load();
-  }, [router]);
+  }, [router, session]);
 
   function handleSignOut() {
     clearDevSession();
