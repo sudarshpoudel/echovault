@@ -6,7 +6,8 @@
  * - All keys use a structured path: {vaultId}/{memoryId}/{mediaId}
  * - Signed URLs expire in 1 hour — no permanent public URLs
  * - Upload presigned URLs validated server-side before use
- * - Server-side encryption (AES256) on every upload
+ * - Production upload requests ask the storage provider for AES256 server-side encryption;
+ *   deployment verification is still required
  *
  * DEV MODE: uses local filesystem at apps/api/dev-media/ instead of S3.
  * Switch back to Docker: node restore-docker.mjs
@@ -20,8 +21,9 @@ import {
   HeadObjectCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { mkdirSync, existsSync } from 'fs';
-import { join, dirname } from 'path';
+import { generateStorageAccessToken } from '@echovault/crypto-core';
+import { mkdirSync, existsSync, rmSync } from 'fs';
+import { dirname, resolve, sep } from 'path';
 import { fileURLToPath } from 'url';
 import { config } from '../../config/index.js';
 import { StorageError } from '../../shared/errors/index.js';
@@ -29,9 +31,33 @@ import { logger } from '../../shared/logger/index.js';
 
 // ── Dev mode: local file storage ──────────────────────────────
 const __dir = dirname(fileURLToPath(import.meta.url));
-const DEV_MEDIA_DIR = join(__dir, '..', '..', '..', 'dev-media');
+const DEV_MEDIA_DIR = resolve(__dir, '..', '..', '..', 'dev-media');
 if (config.storage.isLocal && !existsSync(DEV_MEDIA_DIR)) {
   mkdirSync(DEV_MEDIA_DIR, { recursive: true });
+}
+
+/**
+ * Flatten a storage key into a single dev-mode filename.
+ *
+ * Dev mode has no object store, so structured keys collapse into one directory.
+ * Every dev-mode write, read, existence check, delete, and URL MUST go through
+ * this function — a mismatch means files get written under one name and looked
+ * for under another, which is how deletion silently left files behind.
+ */
+export function flattenStorageKey(storageKey: string): string {
+  return storageKey.replace(/[/\\:*?"<>|]/g, '_');
+}
+
+/**
+ * Map a storage key to its dev-mode file path.
+ * Returns null if the resulting path would escape DEV_MEDIA_DIR.
+ */
+export function devLocalPathForKey(storageKey: string): string | null {
+  const candidate = resolve(DEV_MEDIA_DIR, flattenStorageKey(storageKey));
+  if (candidate !== DEV_MEDIA_DIR && !candidate.startsWith(DEV_MEDIA_DIR + sep)) {
+    return null;
+  }
+  return candidate;
 }
 
 // ── Production: S3 client (null in dev mode) ──────────────────
@@ -117,9 +143,18 @@ export async function generateUploadPresignedUrl(
  * Called only after verifying the requesting user has vault access.
  */
 export async function generateDownloadSignedUrl(storageKey: string): Promise<string> {
-  // Dev mode — serve from local API route
+  // Dev mode — serve from the local /dev-media route, gated by a signed token.
+  // Without the token that route served every user's audio and photos to anyone
+  // who could reach the port. Browsers do not send custom headers on <audio> and
+  // <img> requests, so the capability has to travel in the URL.
   if (config.storage.isLocal) {
-    return `${config.storage.cdnBaseUrl}/${encodeURIComponent(storageKey)}`;
+    const name = flattenStorageKey(storageKey);
+    const token = generateStorageAccessToken(
+      name,
+      Date.now() + config.storage.signedUrlExpiryMs,
+      config.crypto.vaultSigningKey
+    );
+    return `${config.storage.cdnBaseUrl}/${encodeURIComponent(name)}?t=${encodeURIComponent(token)}`;
   }
   try {
     const command = new GetObjectCommand({
@@ -142,8 +177,8 @@ export async function generateDownloadSignedUrl(storageKey: string): Promise<str
 export async function verifyUploadComplete(storageKey: string): Promise<boolean> {
   // Dev mode — check local filesystem
   if (config.storage.isLocal) {
-    const localPath = join(DEV_MEDIA_DIR, storageKey.replace(/[/\\:]/g, '_'));
-    return existsSync(localPath);
+    const localPath = devLocalPathForKey(storageKey);
+    return localPath !== null && existsSync(localPath);
   }
   try {
     await s3().send(new HeadObjectCommand({ Bucket: config.storage.bucket, Key: storageKey }));
@@ -157,8 +192,46 @@ export async function verifyUploadComplete(storageKey: string): Promise<boolean>
 // Delete
 // ─────────────────────────────────────────────────────────────
 
+/**
+ * Delete a stored object.
+ *
+ * Deleting an object that does not exist is a success, not an error: deletion is
+ * idempotent so a retried memory deletion can complete.
+ *
+ * Throws StorageError if the object exists and could not be removed. Callers must
+ * NOT report a deletion as complete when this throws — leaving readable media
+ * behind after a user asked for deletion is the failure this guards against.
+ */
 export async function deleteObject(storageKey: string): Promise<void> {
-  if (config.storage.isLocal) return; // dev mode — no-op
+  // A blank key is a corrupt row, not an object. Previously this resolved to the
+  // dev-media directory itself and rmSync threw on it, which made the memory
+  // permanently undeletable. There is nothing to remove, so report success and
+  // leave a trace for reconciliation.
+  if (!storageKey.trim()) {
+    logger.error('Media row has an empty storage key — nothing to delete', {
+      eventType: 'storage.empty_key_skipped',
+    });
+    return;
+  }
+
+  if (config.storage.isLocal) {
+    // Dev mode previously no-op'd here, so every "deleted" memory left its audio
+    // and photos readable on disk forever.
+    const localPath = devLocalPathForKey(storageKey);
+    if (localPath === null) {
+      logger.error('Refused to delete outside the dev media directory', {
+        info: 'storage key escaped dev-media',
+      });
+      throw new StorageError();
+    }
+    try {
+      rmSync(localPath, { force: true });
+      return;
+    } catch (err) {
+      logger.error('Failed to delete local dev media file', { err });
+      throw new StorageError();
+    }
+  }
   try {
     await s3().send(new DeleteObjectCommand({ Bucket: config.storage.bucket, Key: storageKey }));
   } catch (err) {

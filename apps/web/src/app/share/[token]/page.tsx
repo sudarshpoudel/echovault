@@ -7,8 +7,9 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Mic, Calendar, Clock, AlertCircle, Play, Pause } from 'lucide-react';
+import { API_BASE } from '@/lib/devSession';
 
-const API = 'http://localhost:3000';
+const API = API_BASE;
 
 interface SharedMemory {
   id: string;
@@ -16,7 +17,8 @@ interface SharedMemory {
   memorizedAt: string;
   mediaItems: {
     mediaType: string;
-    storageKey: string;
+    /** Signed, time-limited URL from the API. Raw storage keys are not shared. */
+    url: string;
     sortOrder: number;
     mimeType: string | null;
   }[];
@@ -94,7 +96,7 @@ export default function SharePage() {
 
   function initAudio() {
     if (!audioItem) return;
-    const audio = audioRef[0] ?? new Audio(`${API}/dev-media/${encodeURIComponent(audioItem.storageKey)}`);
+    const audio = audioRef[0] ?? new Audio(audioItem.url);
     if (!audioRef[0]) {
       (audioRef as unknown as [HTMLAudioElement | null])[0] = audio;
       audio.addEventListener('timeupdate', () => {
@@ -139,7 +141,7 @@ export default function SharePage() {
           <div className="relative mb-6 rounded-3xl overflow-hidden" style={{ height: 200 }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={`${API}/dev-media/${encodeURIComponent(coverItem.storageKey)}`}
+              src={coverItem.url}
               alt="Memory cover"
               className="w-full h-full object-cover"
               crossOrigin="anonymous"
@@ -164,7 +166,7 @@ export default function SharePage() {
         {/* Text story */}
         {textItem && (
           <div className="p-5 rounded-2xl border mb-5" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
-            <TextStoryViewer storageKey={textItem.storageKey} />
+            <TextStoryViewer src={textItem.url} />
           </div>
         )}
 
@@ -211,17 +213,18 @@ export default function SharePage() {
   );
 }
 
-function TextStoryViewer({ storageKey }: { storageKey: string }) {
+function TextStoryViewer({ src }: { src: string }) {
   const [text, setText] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    fetch(`${API}/api/v1/media/text/${encodeURIComponent(storageKey)}`)
-      .then((r) => r.json())
-      .then((d: { ok?: boolean; content?: string }) => { setText(d.content ?? null); setLoading(false); })
+    // The signed media URL serves the stored file directly.
+    fetch(src)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error('unavailable'))))
+      .then((content) => { setText(content); setLoading(false); })
       .catch(() => { setError(true); setLoading(false); });
-  }, [storageKey]);
+  }, [src]);
 
   if (loading) return <p className="text-xs animate-pulse" style={{ color: 'var(--text-muted)' }}>Loading story…</p>;
   if (error || !text) return (

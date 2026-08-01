@@ -1,6 +1,7 @@
 # EchoVault AI Service
-# Python 3.11 minimal on Red Hat UBI — IBM security policy compliant
-FROM registry.redhat.io/ubi9/python-311-minimal:latest
+# Python 3.11 minimal on Red Hat UBI. registry.access.redhat.com is the public
+# UBI mirror; registry.redhat.io requires an authenticated pull and fails in CI.
+FROM registry.access.redhat.com/ubi9/python-311-minimal:latest
 
 USER root
 RUN microdnf install -y shadow-utils && \

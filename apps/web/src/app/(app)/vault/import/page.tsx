@@ -8,7 +8,7 @@ import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Upload, CheckCircle2, AlertCircle, ChevronLeft, X, Loader2 } from 'lucide-react';
-import { apiPost, getDevVaultId } from '@/lib/devSession';
+import { apiPost, apiUpload, getDevVaultId } from '@/lib/devSession';
 
 interface FileEntry {
   file: File;
@@ -90,7 +90,7 @@ export default function BulkImportPage() {
         fd.append('memoryId', memoryId);
         fd.append('vaultId', vaultId);
         fd.append('mediaType', mt);
-        await fetch('http://localhost:3000/api/v1/media/upload', { method: 'POST', body: fd });
+        await apiUpload('/api/v1/media/upload', fd);
 
         setFiles((prev) => prev.map((f, j) => j === i ? { ...f, status: 'done', memoryId } : f));
       } catch (err) {

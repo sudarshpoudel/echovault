@@ -1,10 +1,10 @@
 /**
  * EchoVault Crypto Core
  *
- * Zero-knowledge encryption primitives used on the server side.
- * These functions handle vault metadata signing and integrity checks.
- * CRITICAL: Content encryption/decryption happens on the client device.
- * This module NEVER decrypts memory content. It only handles:
+ * Server-side privacy and integrity primitives.
+ * These functions do not encrypt memory content and, by themselves, do not
+ * establish a zero-knowledge design. Client content encryption and key
+ * management remain future work. This module handles:
  *   - Vault metadata integrity signing
  *   - Blind index generation for search
  *   - Secure token generation
@@ -46,14 +46,15 @@ export function generateSecureUrlToken(): string {
 /**
  * Generate a blind index for a searchable field.
  *
- * Blind indexing allows searching encrypted data without exposing
- * the plaintext to the search index. The same value always produces
+ * A keyed deterministic index can support exact-match lookup without storing
+ * the source value in the index. It leaks equality patterns and is not a general
+ * encrypted-search solution. The same value always produces
  * the same index given the same vaultId (acts as salt scoping).
  *
  * IMPORTANT: Only used for metadata fields (city names, country codes,
  * date fragments). NEVER used on memory content, transcripts, or titles.
  *
- * @param value - The plaintext value to index (e.g. city name)
+ * @param value - The readable value to index (e.g. city name); callers must assess sensitivity
  * @param vaultId - Scopes the index to this vault — prevents cross-vault correlation
  * @param signingKey - Server-side HMAC key from environment
  */
@@ -166,6 +167,71 @@ export function verifySignedMediaToken(
     return payload;
   } catch {
     return null;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Storage Access Tokens
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Generate a time-limited token authorizing read access to one storage key.
+ *
+ * Used to gate media that browsers fetch without custom headers — `<audio src>`,
+ * `<img src>` — where a bearer token in the URL is the only workable carrier.
+ *
+ * The token is bound to the exact storage key, so it cannot be replayed against a
+ * different object. It is a bearer capability: anyone holding it can read that
+ * object until it expires. Keep expiry short and never log the token.
+ *
+ * @param storageKey - The object key this token authorizes
+ * @param expiresAtMs - Absolute expiry as a Unix timestamp in milliseconds
+ * @param signingKey - Server-side HMAC key from environment
+ */
+export function generateStorageAccessToken(
+  storageKey: string,
+  expiresAtMs: number,
+  signingKey: string
+): string {
+  const signature = createHmac(HMAC_ALGORITHM, signingKey)
+    .update(`storage-access:${storageKey}:${expiresAtMs}`)
+    .digest('base64url');
+  return `${expiresAtMs}.${signature}`;
+}
+
+/**
+ * Verify a storage access token against the key it is supposed to authorize.
+ * Returns false for malformed, expired, mismatched, or tampered tokens.
+ * Never throws — callers treat false as "deny".
+ */
+export function verifyStorageAccessToken(
+  storageKey: string,
+  token: string,
+  signingKey: string
+): boolean {
+  try {
+    const separatorIdx = token.indexOf('.');
+    if (separatorIdx <= 0) return false;
+
+    const expiresAtRaw = token.slice(0, separatorIdx);
+    const signature = token.slice(separatorIdx + 1);
+    if (!signature) return false;
+
+    if (!/^\d+$/.test(expiresAtRaw)) return false;
+    const expiresAtMs = Number(expiresAtRaw);
+    if (!Number.isSafeInteger(expiresAtMs)) return false;
+    if (Date.now() > expiresAtMs) return false;
+
+    const expected = createHmac(HMAC_ALGORITHM, signingKey)
+      .update(`storage-access:${storageKey}:${expiresAtMs}`)
+      .digest('base64url');
+
+    const expectedBuf = Buffer.from(expected);
+    const receivedBuf = Buffer.from(signature);
+    if (expectedBuf.length !== receivedBuf.length) return false;
+    return timingSafeEqual(expectedBuf, receivedBuf);
+  } catch {
+    return false;
   }
 }
 

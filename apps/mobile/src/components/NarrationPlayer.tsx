@@ -1,6 +1,6 @@
 /**
- * NarrationPlayer — AI narration playback with language selector.
- * The user picks a language, taps play, and hears the memory narrated.
+ * NarrationPlayer — prototype AI narration interaction with language selector.
+ * The current mobile package does not provide generated narration audio.
  */
 
 import React, { useState } from 'react';
@@ -63,14 +63,14 @@ export function NarrationPlayer({ memoryId, onRequestNarration }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>🌐 AI Narration</Text>
+        <Text style={styles.title}>🌐 AI Narration Prototype</Text>
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>20 languages</Text>
+          <Text style={styles.badgeText}>20 target languages</Text>
         </View>
       </View>
 
       <Text style={styles.description}>
-        Hear this story narrated aloud in any language — so every family member can understand it in their mother tongue.
+        Preview the target language-selection experience. Model execution and playback are not connected yet.
       </Text>
 
       {/* Language selector */}

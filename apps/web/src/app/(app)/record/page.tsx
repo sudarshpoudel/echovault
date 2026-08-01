@@ -10,7 +10,7 @@ import {
   Mic, Square, Upload, MapPin, Calendar, User,
   CheckCircle, AlertCircle, PenLine, FileAudio, Zap,
 } from 'lucide-react';
-import { apiPost, getDevVaultId } from '@/lib/devSession';
+import { apiPost, apiUpload, getDevVaultId } from '@/lib/devSession';
 
 type RecordMode = 'audio' | 'text' | 'upload';
 type RecordState = 'idle' | 'recording' | 'recorded' | 'saving' | 'saved' | 'error';
@@ -296,10 +296,7 @@ export default function RecordPage() {
         formData.append('vaultId', vaultId);
         formData.append('mediaType', 'TEXT');
         try {
-          await fetch('http://localhost:3000/api/v1/media/upload', {
-            method: 'POST',
-            body: formData,
-          });
+          await apiUpload('/api/v1/media/upload', formData);
         } catch {
           // Non-fatal — memory row exists
         }
@@ -316,11 +313,7 @@ export default function RecordPage() {
           formData.append('vaultId', vaultId);
           formData.append('mediaType', 'AUDIO');
           try {
-            const uploadRes = await fetch('http://localhost:3000/api/v1/media/upload', {
-              method: 'POST',
-              body: formData,
-            });
-            if (!uploadRes.ok) console.warn('Upload non-fatal error:', await uploadRes.text());
+            await apiUpload('/api/v1/media/upload', formData);
           } catch (uploadErr) {
             console.warn('Upload error (non-fatal):', uploadErr);
           }
@@ -335,7 +328,7 @@ export default function RecordPage() {
         fd.append('vaultId', vaultId);
         fd.append('mediaType', 'PHOTO');
         try {
-          await fetch('http://localhost:3000/api/v1/media/upload', { method: 'POST', body: fd });
+          await apiUpload('/api/v1/media/upload', fd);
         } catch {
           // Non-fatal
         }

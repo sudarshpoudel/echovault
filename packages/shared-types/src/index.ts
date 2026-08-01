@@ -150,7 +150,7 @@ export interface PaginatedResponse<T> {
 // AI Pipeline
 // ─────────────────────────────────────────────────────────────
 
-// All 20 supported narration languages.
+// Accepted target narration language codes. Runtime support and quality are not yet verified.
 // Nepali (ne-NP) is first-class — guaranteed in every release.
 // Must stay in sync with:
 //   apps/ai/src/main.py         SUPPORTED_LANGUAGES

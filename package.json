@@ -7,10 +7,14 @@
     "packages/*"
   ],
   "scripts": {
+    "start": "node scripts/start.mjs",
     "build": "npm run build --workspaces",
     "test": "npm run test --workspaces",
     "lint": "npm run lint --workspaces",
-    "typecheck": "npm run typecheck --workspaces"
+    "typecheck": "npm run typecheck --workspaces",
+    "check:claims": "node scripts/check-claims.mjs",
+    "check:schema": "node scripts/check-schema-parity.mjs",
+    "check": "npm run check:claims && npm run check:schema"
   },
   "engines": {
     "node": ">=20.0.0"

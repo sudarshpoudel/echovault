@@ -1,0 +1,10 @@
+{
+  // ESLint's type-aware rules need every linted file to be inside a TS project.
+  // tsconfig.json deliberately excludes tests/ (they are not part of the build),
+  // which made ESLint fail to parse every test file. This project exists only for
+  // linting and is never used to emit.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["src", "tests"],
+  "exclude": ["node_modules", "dist"]
+}

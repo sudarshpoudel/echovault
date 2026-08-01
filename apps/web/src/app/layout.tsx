@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'EchoVault — Where Memories Live Forever',
-  description: 'Preserve the voices, stories, and moments of the people you love — forever.',
+  description: 'Capture the voices, stories, and moments of the people you love for future generations.',
   keywords: ['family memories', 'memory preservation', 'voice recording', 'family history'],
   openGraph: {
     title: 'EchoVault',

@@ -16,11 +16,19 @@ import {
   NotFoundError,
   AgeLockError,
   ValidationError,
+  BereavementModeError,
 } from '../../shared/errors/index.js';
 import { logger } from '../../shared/logger/index.js';
 import { assertVaultAccess } from '../vault/vault.service.js';
-// In dev mode (SQLite), Prisma enums are strings — define locally
-type MemoryStatus = 'PROCESSING' | 'READY' | 'AGE_LOCKED' | 'ARCHIVED';
+import { deleteObject, generateDownloadSignedUrl } from '../media/storage.service.js';
+// SQLite has no enum type, so the dev schema stores these as String and the
+// generated client types them as String. This union restores the real values.
+//
+// It said 'ARCHIVED' — a value the PostgreSQL enum does not have. SQLite accepts
+// any string, so writing it would have succeeded locally and been rejected by
+// PostgreSQL. Kept in sync by scripts/check-schema-parity.mjs.
+// Source of truth: MemoryStatus in prisma/schema.prisma.
+type MemoryStatus = 'PROCESSING' | 'READY' | 'AGE_LOCKED' | 'ERROR';
 
 // ─────────────────────────────────────────────────────────────
 // Create Memory
@@ -95,6 +103,12 @@ export async function createMemory(input: CreateMemoryInput): Promise<{ memoryId
       encryptedTitle: input.encryptedTitle,
       isTitleAiGenerated: false,
       memorizedAt: new Date(input.memorizedAt),
+      // Readable location, stored so the product can display what the user typed.
+      // Previously only the keyed indexes below were written, so every location a
+      // user entered was accepted and then silently discarded.
+      city: input.city ?? null,
+      country: input.country ?? null,
+      countryCode: input.countryCode ?? null,
       yearBlindIndex,
       countryBlindIndex,
       cityBlindIndex,
@@ -132,6 +146,9 @@ export async function getMemory(memoryId: string, requestingUserId: string) {
       encryptedTitle: true,
       isTitleAiGenerated: true,
       memorizedAt: true,
+      city: true,
+      country: true,
+      countryCode: true,
       isMinorTagged: true,
       transcriptAvailable: true,
       ageLockType: true,
@@ -175,7 +192,17 @@ export async function getMemory(memoryId: string, requestingUserId: string) {
     if (!isUnlocked) throw new AgeLockError();
   }
 
-  return memory;
+  // Attach a time-limited signed URL per media item. Clients must use these
+  // rather than constructing a media URL from the storage key: the media route
+  // is access-controlled and a bare key will be refused.
+  const mediaItems = await Promise.all(
+    memory.mediaItems.map(async (item) => ({
+      ...item,
+      url: await generateDownloadSignedUrl(item.storageKey),
+    }))
+  );
+
+  return { ...memory, mediaItems };
 }
 
 /**
@@ -248,6 +275,8 @@ export async function listMemories(input: ListMemoriesInput) {
         encryptedTitle: true,
         isTitleAiGenerated: true,
         memorizedAt: true,
+        city: true,
+        country: true,
         status: true,
         isMinorTagged: true,
         transcriptAvailable: true,
@@ -332,41 +361,91 @@ export async function markMemoryReady(
 // Delete Memory
 // ─────────────────────────────────────────────────────────────
 
+/**
+ * Delete a memory and everything stored for it.
+ *
+ * Order matters. Stored objects are deleted FIRST, and the database rows only
+ * once every object is gone. If an object cannot be deleted we abort with an
+ * error and leave the memory intact, because the alternative — reporting
+ * "deleted" while readable audio and photos remain in storage — is the exact
+ * failure this function exists to prevent.
+ *
+ * Consequence: a failure partway through object deletion leaves a memory whose
+ * media is partially missing. That state is visible to the user and retryable.
+ * See docs/decisions/ADR-0004-deletion-lifecycle.md for the accepted tradeoff
+ * and the deletion-journal design that replaces this.
+ *
+ * NOT yet covered by this function (tracked in ADR-0004): derived AI artifacts,
+ * share tokens, backups, and log retention.
+ */
 export async function deleteMemory(
   memoryId: string,
   requestingUserId: string
 ): Promise<void> {
   const memory = await prisma.memory.findUnique({
     where: { id: memoryId },
-    select: { vaultId: true, status: true },
+    select: {
+      vaultId: true,
+      status: true,
+      mediaItems: { select: { storageKey: true, fileSizeBytes: true } },
+      narrations: { select: { storageKey: true } },
+    },
   });
   if (!memory) throw new NotFoundError('Memory');
 
   // MEMBER role required — viewers cannot delete
   const { userId: dbUserId } = await assertVaultAccess(memory.vaultId, requestingUserId, 'MEMBER');
 
-  // Bereavement guard — no deletions in bereavement mode without guardian
+  // Bereavement guard. This is lifted via PATCH /api/v1/vaults/:vaultId/bereavement
+  // by an owner or guardian — before, nothing could clear the flag and deletion
+  // was permanently disabled for the vault.
   const vault = await prisma.vault.findUnique({
     where: { id: memory.vaultId },
     select: { isInBereavementMode: true },
   });
   if (vault?.isInBereavementMode) {
-    throw new ValidationError('Cannot delete memories while vault is in bereavement mode. Guardian approval required.');
+    throw new BereavementModeError();
   }
 
-  // Cascade: delete all child rows then the memory in one atomic transaction.
-  // Using explicit deleteMany (not onDelete:Cascade) so SQLite in dev mode
-  // honours FK constraints without requiring PRAGMA foreign_keys=ON at runtime.
-  await prisma.$transaction([
-    prisma.mediaItem.deleteMany({ where: { memoryId } }),
-    prisma.narration.deleteMany({ where: { memoryId } }),
-    prisma.memory.delete({ where: { id: memoryId } }),
-  ]);
+  // 1. Remove stored objects. Idempotent, so a retry after a partial failure works.
+  const storageKeys = [
+    ...memory.mediaItems.map((m) => m.storageKey),
+    ...memory.narrations.map((n) => n.storageKey),
+  ];
+  for (const key of storageKeys) {
+    // Propagates StorageError — the memory row survives and the user can retry.
+    await deleteObject(key);
+  }
+
+  // 2. Remove database rows and reclaim the vault's storage quota.
+  const bytesToReclaim = memory.mediaItems.reduce(
+    (sum, item) => sum + item.fileSizeBytes,
+    BigInt(0)
+  );
+
+  await prisma.$transaction(async (tx) => {
+    await tx.mediaItem.deleteMany({ where: { memoryId } });
+    await tx.narration.deleteMany({ where: { memoryId } });
+    await tx.memory.delete({ where: { id: memoryId } });
+
+    // Clamp at zero rather than decrementing blindly: historical rows predate
+    // storage accounting, so the counter can be lower than what we reclaim.
+    const current = await tx.vault.findUnique({
+      where: { id: memory.vaultId },
+      select: { storageUsedBytes: true },
+    });
+    const used = current?.storageUsedBytes ?? BigInt(0);
+    await tx.vault.update({
+      where: { id: memory.vaultId },
+      data: { storageUsedBytes: used > bytesToReclaim ? used - bytesToReclaim : BigInt(0) },
+    });
+  });
 
   logger.audit('memory.deleted', {
     memoryId,
     vaultId: memory.vaultId,
     userId: dbUserId,
+    info: `${storageKeys.length} stored object(s) removed`,
   });
 }
 
@@ -398,8 +477,12 @@ function parseDateInput(raw: string): Date {
   // Try native parse (handles ISO 8601 and most English formats)
   const d = new Date(t);
   if (!isNaN(d.getTime())) return d;
-  // Fallback to now — never throw; the client showed the user what they typed
-  return new Date();
+  // Reject rather than silently substituting today's date. Quietly filing a
+  // memory under the wrong year is worse than telling the user their input
+  // could not be read.
+  throw new ValidationError(
+    `Could not read "${raw}" as a date. Try a year (1987), a month (June 1990), or a full date.`
+  );
 }
 
 export async function updateMemoryDetails(input: UpdateMemoryDetailsInput): Promise<void> {
@@ -442,10 +525,15 @@ export async function updateMemoryDetails(input: UpdateMemoryDetailsInput): Prom
     data['yearBlindIndex'] = yearBlindIndex;
   }
   if (input.city !== undefined) {
+    data['city'] = input.city || null;
     data['cityBlindIndex'] = cityBlindIndex ?? null;
   }
   if (input.country !== undefined) {
+    data['country'] = input.country || null;
     data['countryBlindIndex'] = countryBlindIndex ?? null;
+  }
+  if (input.countryCode !== undefined) {
+    data['countryCode'] = input.countryCode || null;
   }
   if (input.isMinorTagged !== undefined) {
     data['isMinorTagged'] = input.isMinorTagged;

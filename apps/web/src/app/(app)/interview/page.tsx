@@ -117,7 +117,7 @@ export default function InterviewPage() {
             {totalAnswered} of {INTERVIEW_QUESTIONS.length} questions answered.
           </p>
           <p className="text-sm mb-8" style={{ color: 'var(--text-muted)' }}>
-            Every story you recorded is now preserved forever. Thank you.
+            Any recordings you saved are now available in your development vault. Thank you.
           </p>
           <div className="flex gap-3 justify-center">
             <button onClick={() => { setState('intro'); setCurrentIdx(0); setRecordedIds(new Set()); setSkippedIds(new Set()); }}

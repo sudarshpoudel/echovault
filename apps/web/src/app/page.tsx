@@ -16,15 +16,15 @@ const features = [
   },
   {
     icon: Globe,
-    title: 'AI Narration in 20+ Languages',
+    title: 'Multilingual AI Narration — Planned',
     description:
-      'An AI narrator reads your family stories aloud in Nepali, Hindi, Spanish, Japanese, and 17+ more languages. Hear your history in your mother tongue.',
+      'The product direction includes clearly labeled narration in languages such as Nepali, Hindi, Spanish, and Japanese. The production AI pipeline is not yet available.',
   },
   {
     icon: Lock,
-    title: 'Zero-Knowledge Privacy',
+    title: 'Privacy Architecture — In Development',
     description:
-      'Your memories are encrypted before they leave your device. We mathematically cannot read them. Not us. Not anyone. Only you hold the key.',
+      'Client-held encryption and portable recovery are product requirements. This development build does not yet provide verified end-to-end or zero-knowledge encryption.',
   },
   {
     icon: Users,
@@ -78,7 +78,7 @@ export default function HomePage() {
       <section className="pt-40 pb-32 px-6 text-center max-w-4xl mx-auto">
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs mb-8 border" style={{ borderColor: 'var(--border-warm)', color: 'var(--accent-gold)', background: 'rgba(201,168,76,0.08)' }}>
           <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--accent-gold)' }} />
-          Privacy-first · Zero-knowledge · Built for families
+          Early development · Privacy architecture in progress · Built for families
         </div>
         <h1 className="text-5xl md:text-7xl font-bold leading-tight mb-8" style={{ color: 'var(--foreground)' }}>
           Where Memories<br />
@@ -96,11 +96,11 @@ export default function HomePage() {
             Start Preserving Memories
           </Link>
           <Link
-            href="/demo"
+            href="/login"
             className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl text-base font-medium border transition-colors"
             style={{ borderColor: 'var(--border-warm)', color: 'var(--text-muted)' }}
           >
-            See How It Works
+            Open Development Preview
           </Link>
         </div>
       </section>
@@ -179,13 +179,11 @@ export default function HomePage() {
             <span className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>EchoVault</span>
           </div>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            &copy; 2025 EchoVault. Your memories, encrypted. Your privacy, guaranteed.
+            &copy; 2026 EchoVault. Built for responsible family memory stewardship.
           </p>
-          <div className="flex gap-6 text-xs" style={{ color: 'var(--text-muted)' }}>
-            <Link href="/privacy" className="hover:text-white transition-colors">Privacy</Link>
-            <Link href="/security" className="hover:text-white transition-colors">Security</Link>
-            <Link href="/contact" className="hover:text-white transition-colors">Contact</Link>
-          </div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Development preview · Policy pages not yet published
+          </p>
         </div>
       </footer>
 

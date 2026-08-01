@@ -73,6 +73,17 @@ export class RateLimitError extends AppError {
   }
 }
 
+/**
+ * A prototype boundary the caller reached but that is not built yet.
+ * 501 rather than a generic 500: the request was valid, the capability is absent.
+ */
+export class NotImplementedError extends AppError {
+  constructor(message: string) {
+    super('NOT_IMPLEMENTED', message, 501);
+    this.name = 'NotImplementedError';
+  }
+}
+
 export class AgeLockError extends AppError {
   constructor() {
     super('AGE_LOCKED', 'This memory is sealed and cannot be accessed yet.', 403);
@@ -84,7 +95,7 @@ export class BereavementModeError extends AppError {
   constructor() {
     super(
       'BEREAVEMENT_MODE',
-      'This vault is in bereavement mode. Guardian approval required.',
+      'This vault is in bereavement mode, so memories cannot be deleted. A vault owner or guardian can lift bereavement mode in vault settings.',
       403
     );
     this.name = 'BereavementModeError';

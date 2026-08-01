@@ -1,254 +1,265 @@
-# EchoVault 🎙
+# EchoVault
 
 > *Where Memories Live Forever*
 
-A privacy-first family memory preservation platform. Record voices, attach photos, generate AI narrations in 20+ languages including Nepali, and preserve them forever — encrypted so only your family can ever read them.
+EchoVault is an early-stage family memory platform for capturing voices, stories,
+photos, and context in a shared archive. The long-term product direction includes
+private multilingual narration, durable preservation, family collaboration, and
+carefully governed legacy experiences.
 
----
+The repository is a development implementation, not a production service. Client-side
+content encryption, a production authentication flow, durable AI processing, backup
+and recovery, and production operations are not yet complete. Do not use this build
+for irreplaceable or sensitive memories.
 
-## What's Inside
+## Project governance
 
-```
+- [Onboarding](docs/ONBOARDING.md) — start here on your first day
+- [Project constitution](CONSTITUTION.md)
+- [Security policy](SECURITY.md) — how to report a vulnerability, and what is already known
+- [Licence](LICENSE) — proprietary, all rights reserved ([ADR-0005](docs/decisions/ADR-0005-licensing-and-contributor-ip.md)) — durable mission, principles, claim rules,
+  release gates, and decision authority
+- [Documentation index](docs/README.md) — map of the repository's source-of-truth
+  documents
+- [Implementation status](docs/status/IMPLEMENTATION_STATUS.md) — what is verified,
+  partial, a prototype, planned, or blocked
+- [Security and privacy](docs/security/SECURITY_AND_PRIVACY.md) — current controls,
+  gaps, threats, and production gates
+- [Engineering standards](docs/engineering/ENGINEERING_STANDARDS.md) — how changes
+  are designed, reviewed, tested, migrated, and documented
+- [Product roadmap](docs/product/ROADMAP.md) — outcome-based sequencing, not a
+  delivery promise
+
+Trust-sensitive product statements must follow the evidence standard in the
+constitution. A field or function named `encrypted*` is not proof that the client
+encrypted its value.
+
+## Repository map
+
+```text
 echovault/
 ├── apps/
-│   ├── api/          — Fastify v5 REST API (Node.js / TypeScript)
-│   ├── web/          — Next.js 16 web app
-│   ├── mobile/       — Expo / React Native mobile app (iOS + Android)
-│   └── ai/           — FastAPI AI service (Whisper transcription + Coqui TTS narration)
+│   ├── api/          Fastify REST API (Node.js and TypeScript)
+│   ├── web/          Next.js web application
+│   ├── mobile/       Expo and React Native prototype
+│   └── ai/           FastAPI AI service skeleton
 ├── packages/
-│   ├── crypto-core/  — Zero-knowledge crypto primitives (blind indexes, HMAC, signed URLs)
-│   └── shared-types/ — Shared TypeScript types across all packages
-└── infra/
-    └── docker/       — Production Dockerfiles (Red Hat UBI, non-root)
+│   ├── crypto-core/  Blind-index, HMAC, and signed-URL primitives
+│   └── shared-types/ Shared TypeScript contracts
+├── infra/docker/     Container definitions
+├── docs/             Product, architecture, security, operations, status, and ADRs
+└── CONSTITUTION.md   Governing project principles
 ```
 
----
+## Current development scope
 
-## Do You Need Accounts / External Services?
+The most complete path is the local web application backed by the Fastify API. It
+includes development flows for creating a vault, capturing and retrieving memories,
+timelines, family views, time locks, sharing, and local media storage. Several screens
+are product prototypes and do not persist or enforce everything their interface
+describes.
 
-**For local development — NO.** Everything runs on your machine via Docker:
+Important boundaries:
 
-| Service | What it does | Runs via Docker? |
-|---|---|---|
-| PostgreSQL | Database | ✅ Yes — `docker compose up` |
-| Redis | Job queue & rate limiting | ✅ Yes — `docker compose up` |
-| MinIO | S3-compatible file storage (audio, photos) | ✅ Yes — `docker compose up` |
-| Keycloak | Login / authentication | ✅ Yes — `docker compose up` |
+- The web client currently sends readable titles and display names in API fields named
+  `encryptedTitle`, `encryptedName`, and `encryptedDisplayName`.
+- The no-Docker development path uses a fixed development identity and local storage.
+- The AI endpoints and workers are scaffolds; transcription and narration models are
+  not wired into a durable processing pipeline.
+- The mobile application is a UI prototype with sample data, not a production client.
+- The checked-in Prisma migration history identifies SQLite while the primary schema
+  targets PostgreSQL. Reconcile and validate the baseline before relying on migrations.
 
-**You only need external accounts when deploying to production (later):**
-- A cloud provider for PostgreSQL (e.g. Neon, Supabase, or any PostgreSQL host)
-- An S3-compatible storage provider (Cloudflare R2, Backblaze B2, AWS S3, or keep MinIO)
-- A server to host the API and AI service
-
-**You do NOT need:**
-- An AWS account
-- A Google Cloud account
-- Any paid service — the entire dev stack is free and self-hosted
-
----
+See [System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) for component and
+trust-boundary details.
 
 ## Prerequisites
 
-Install these once on your machine:
+- Node.js 20 or newer
+- npm
+- Python 3.12 for the intended ML dependency path
+- Docker Desktop for the containerized infrastructure path
 
-| Tool | Version | Install |
-|---|---|---|
-| Node.js | ≥ 20 | https://nodejs.org |
-| Python | 3.12 recommended (3.13 for core, 3.12 for ML deps) | https://python.org |
-| Docker Desktop | Latest | https://docker.com/products/docker-desktop |
+## Local development
 
-That's it.
+### Fastest path — SQLite, no Docker
 
----
-
-## Local Development Setup
-
-### 1. Clone and install dependencies
+Install Node.js 20 or newer, then from the repository root:
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/echovault.git
-cd echovault
+make start
+```
+
+That installs dependencies, creates the local SQLite database, and runs the API
+(`:3000`) and web app (`:3001`) together. Open http://localhost:3001 and stop both
+with Ctrl-C. It also creates `apps/api/.env.local` on first run and generates a
+`VAULT_SIGNING_KEY` into it; that file is gitignored.
+
+New to the project? Read [docs/ONBOARDING.md](docs/ONBOARDING.md) first — it covers
+the five things about this build that surprise people.
+
+This path uses a fixed development identity instead of real authentication, and it
+stores readable content. Do not put irreplaceable memories in it. To remove the local
+database and uploaded media afterwards: `cd apps/api && node restore-docker.mjs`.
+
+### Infrastructure-backed path
+
+Install the JavaScript dependencies from the repository root:
+
+```bash
 npm install
 ```
 
-### 2. Copy environment file
+
+Copy the example environment file and replace every `CHANGE_ME` value. For local
+MinIO, the compose file defines `http://127.0.0.1:9000`, access key `minioadmin`, and
+secret `minioadmin_dev_only`. Generate `VAULT_SIGNING_KEY` with the command documented
+in `.env.example`.
 
 ```bash
 cp .env.example .env
-```
-
-The `.env.example` is already pre-filled with values that match the local Docker stack. **No changes needed for local dev.**
-
-### 3. Start the infrastructure (Docker)
-
-```bash
 docker compose up -d
-```
-
-This starts:
-- **PostgreSQL** on `localhost:5432`
-- **Redis** on `localhost:6379`
-- **MinIO** on `localhost:9000` (S3 API) + `localhost:9001` (browser console)
-- **Keycloak** on `localhost:8080` (takes ~60 seconds to start)
-
-Check everything is running:
-```bash
 docker compose ps
 ```
 
-### 4. Run database migrations
+The compose stack starts PostgreSQL, Redis, MinIO, and Keycloak on loopback interfaces.
+Keycloak still requires an `echovault` realm and matching client configuration; the
+compose file does not import them automatically.
+
+Generate the PostgreSQL baseline migration, then apply it:
 
 ```bash
+make db-baseline                       # writes apps/api/prisma/migrations/0000_init/
+cd apps/api && npx prisma migrate deploy
+```
+
+`make db-baseline` uses `prisma migrate diff --from-empty`, so it needs no running
+PostgreSQL. Review the generated SQL and commit it; after that, add changes as new
+migrations rather than regenerating.
+
+The SQLite development schema and its migrations live separately in
+`apps/api/prisma/dev/`, so the two histories no longer collide. `make check` (also a
+CI gate) fails if they drift apart.
+
+### Application processes
+
+Once the selected database and environment are configured:
+
+```bash
+# Terminal 1: API on http://localhost:3000
 cd apps/api
-npx prisma migrate dev --name init
-cd ../..
-```
+npm run dev:docker      # `npm run dev` is the local SQLite path
 
-This creates all the database tables.
-
-### 5. Generate signing key
-
-```bash
-node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
-```
-
-Copy the output and paste it as `VAULT_SIGNING_KEY` in your `.env` file.
-
-### 6. Start the API
-
-```bash
-cd apps/api
-npm run dev
-```
-
-API runs at: `http://localhost:3000`  
-Health check: `http://localhost:3000/health`
-
-### 7. Start the web app
-
-In a new terminal:
-```bash
+# Terminal 2: web application on http://localhost:3001
 cd apps/web
 npm run dev
 ```
 
-Web app runs at: `http://localhost:3001`
+The API health endpoint is `http://localhost:3000/health`.
 
-### 8. Start the AI service
+The no-Docker launcher is `apps/api/dev-local.mjs` (wrapped by `make dev-api`). It
+bootstraps `apps/api/.env.local` from `apps/api/.env.local.example` and uses the
+committed SQLite schema in `apps/api/prisma/dev/`.
 
-In a new terminal:
+### AI service skeleton
+
 ```bash
 cd apps/ai
 python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt   # Windows
-# or: .venv/bin/pip install -r requirements.txt  # Mac/Linux
-
-# Set required env vars (copy from .env):
-set AI_SERVICE_API_KEY=test-ai-key-not-real
-set COS_ENDPOINT=http://localhost:9000
-set COS_BUCKET=echovault-media
-set COS_ACCESS_KEY_ID=minioadmin
-set COS_SECRET_ACCESS_KEY=minioadmin_dev_only
-
+source .venv/bin/activate
+pip install -r requirements.txt
 uvicorn src.main:app --host 127.0.0.1 --port 8001 --reload
 ```
 
-AI service runs at: `http://localhost:8001`
+Windows activation and invocation differ by shell. Required AI and object-storage
+variables are listed in `.env.example`. A running service exposes scaffold endpoints;
+it does not by itself enable Whisper transcription or Coqui narration.
 
-### 9. Start the mobile app
+### Mobile prototype
 
-In a new terminal:
 ```bash
 cd apps/mobile
 npx expo start
 ```
 
-Scan the QR code with the **Expo Go** app on your phone ([iOS](https://apps.apple.com/app/expo-go/id982107779) / [Android](https://play.google.com/store/apps/details?id=host.exp.exponent)).
+## Quality commands
 
----
-
-## Running Tests
+Run commands that match the area changed:
 
 ```bash
-# All tests at once
 npm test --workspaces
+npm run typecheck --workspaces
+npm run lint --workspaces
+npm run build --workspaces
 
-# API tests (25 tests — includes 20 privacy regression tests)
-cd apps/api && npm test
-
-# Crypto core tests (21 tests — 100% line coverage)
-cd packages/crypto-core && npm test
-
-# AI service tests (10 tests)
-cd apps/ai && .venv/Scripts/python -m pytest tests/ -v
+cd apps/api && npm run test:privacy
+cd apps/ai && python -m pytest tests/ -v
 ```
 
----
+Passing tests establish only the properties they assert. They do not establish
+end-to-end encryption, production readiness, durability, or regulatory compliance.
 
 ## Architecture
 
+```text
+Web / mobile clients
+        |
+        v
+Fastify API ---- PostgreSQL
+    |  |  |----- Redis
+    |  |-------- S3-compatible object storage
+    |----------- Keycloak
+    |
+    `----------- FastAPI AI service (prototype boundary)
 ```
-Mobile App  ──┐
-Web App     ──┤──→  API (Fastify)  ──→  PostgreSQL
-              │         │           ──→  Redis (job queue)
-              │         │           ──→  MinIO (object storage)
-              │         │           ──→  Keycloak (auth)
-              │         └──→  AI Service (FastAPI)
-              │                     ──→  Whisper (transcription)
-              │                     ──→  Coqui TTS (narration × 20 languages)
-              └─────────────────────────────────────────────
-```
 
-**Zero-knowledge design:** Memory content (audio, photos, transcripts) is encrypted client-side before upload. The API server stores only encrypted blobs and blind indexes — it mathematically cannot read your memories.
+Fastify is the primary application API. FastAPI is reserved for Python-native ML
+workloads. This boundary is recorded in
+[ADR-0002](docs/decisions/ADR-0002-service-language-boundaries.md).
 
----
+## Security posture
 
-## Security
+Implemented controls include loopback binding in local compose configuration, guarded
+development-auth bypasses, authorization checks on primary API resources, signed-URL
+and blind-index primitives, structured-log redaction, and security-focused tests.
 
-- All services bind to `127.0.0.1` — never `0.0.0.0`
-- JWT authentication via Keycloak OIDC on every API route
-- Content encrypted before leaving device
-- Blind indexes for searchable fields — no plaintext in database
-- Signed URLs for all media (1 hour expiry)
-- Privacy regression test suite runs on every commit
-- No PII in logs — structured JSON logging with redaction
-- Audit log on every vault/memory operation (immutable)
+This is not yet a verified zero-knowledge or end-to-end encrypted system. Required
+work includes a reviewed client cryptosystem and key lifecycle, authenticated
+production clients, storage deletion verification, persistent audit evidence,
+dependency remediation, backup and restore tests, and operational incident readiness.
+See [Security and Privacy](docs/security/SECURITY_AND_PRIVACY.md).
 
----
+## Contribution and decisions
 
-## Git Workflow
+Use focused branches and conventional commits where practical:
 
 ```bash
-# Feature branch
-git checkout -b feat/your-feature-name
-
-# Commit (conventional commits)
-git commit -m "feat(module): description"
-git commit -m "fix(module): description"
-git commit -m "chore: description"
-
-# Push
-git push origin feat/your-feature-name
+git checkout -b feat/short-description
+git commit -m "feat(scope): concise description"
 ```
 
----
+Changes that materially affect privacy, cryptography, data durability, identity,
+service boundaries, public APIs, or irreversible data behavior require an Architecture
+Decision Record under `docs/decisions/`. Every material change must update the relevant
+source-of-truth document in the same pull request.
 
-## Environment Variables
+The complete change, review, compatibility, testing, and definition-of-done policy is
+in [Engineering Standards](docs/engineering/ENGINEERING_STANDARDS.md).
 
-See [`.env.example`](.env.example) for a full list with descriptions.
+## Ownership
 
-For local dev, copy it to `.env` and only change `VAULT_SIGNING_KEY` (generate with the command above). Everything else works with Docker defaults.
+EchoVault is an independent project created by Suju Sapkota & Darsan Poudel. No cloud-provider or
+third-party affiliation is implied.
 
----
+## Shortcut for kanchu (Read Makefile, CONSTITUTION.md, SECURITY.md)
+To start the app, first create a folder named Echovault in desktop, use the folder as repo destination and run below commands in your VS code terminal:
 
-## Roadmap
+cd ~/Desktop/Echovault/echovault
+make start
 
-| Phase | What's built |
-|---|---|
-| **MVP (now)** | Record audio, attach photos, store encrypted, AI narration in 20 languages, family vault, time-lock |
-| **V1** | Voice cloning (narration in your parent's actual voice), public family archive sharing, mobile app published to stores |
-| **V2** | 100-year data guarantee, estate integration, cultural preservation partnerships |
 
----
+## Later when you are on echovault folder you can just run
+make start
 
-*Built by Darsan Poudel. EchoVault is independent — no cloud provider affiliations.*
+#Then this is the link for local host
+http://localhost:3001

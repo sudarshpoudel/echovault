@@ -2,9 +2,18 @@
 //
 // Design principles:
 // - Content (audio, photos, video) is stored in object storage, never the DB
-// - DB stores only encrypted metadata + storage references
-// - All content fields stored as opaque encrypted blobs — DB has no plaintext
-// - Blind indexes for searchable fields
+// - DB stores metadata + storage references; media content stays in object storage
+// - Several fields retain an encrypted* name from the target design, but this schema
+//   cannot prove the supplied value is ciphertext. The current web client sends
+//   readable values, so these columns must be treated as sensitive plaintext today.
+// - Keyed deterministic indexes are available for selected exact-match metadata
+
+// MIGRATIONS: generate the baseline with `make db-baseline` (or
+// `cd apps/api && node db-baseline.mjs`). It uses `prisma migrate diff
+// --from-empty`, so no PostgreSQL server is needed. Do not hand-write it.
+//
+// Local development uses ./dev/schema.prisma (SQLite). The two are kept in sync
+// by scripts/check-schema-parity.mjs, which runs in CI.
 
 generator client {
   provider = "prisma-client-js"
@@ -38,7 +47,7 @@ model User {
 model Vault {
   id                   String   @id @default(cuid())
   ownerId              String   @map("owner_id")
-  // Encrypted vault display name — plaintext never stored
+  // Target: encrypted vault display name. Current clients may send readable text.
   encryptedName        String   @map("encrypted_name")
   storageUsedBytes     BigInt   @default(0) @map("storage_used_bytes")
   isInBereavementMode  Boolean  @default(false) @map("is_in_bereavement_mode")
@@ -57,7 +66,7 @@ model VaultMember {
   vaultId              String    @map("vault_id")
   userId               String    @map("user_id")
   role                 VaultRole @default(MEMBER)
-  // Encrypted display name — never stored plaintext
+  // Target: encrypted display name. Current clients may send readable text.
   encryptedDisplayName String    @map("encrypted_display_name")
   isDeceased           Boolean   @default(false) @map("is_deceased")
   deceasedAt           DateTime? @map("deceased_at")
@@ -87,12 +96,18 @@ model Memory {
   createdByUserId String       @map("created_by_user_id")
   status          MemoryStatus @default(PROCESSING)
 
-  // Encrypted title — plaintext never stored
+  // Target: encrypted title. Current clients may send readable text.
   encryptedTitle     String   @map("encrypted_title")
   isTitleAiGenerated Boolean  @default(false) @map("is_title_ai_generated")
 
   // When the memory event occurred — set by user
   memorizedAt DateTime @map("memorized_at")
+
+  // Readable location as entered by the user. Stored so the product can display
+  // what the user typed. Treat as sensitive plaintext until client encryption exists.
+  city        String?
+  country     String?
+  countryCode String? @map("country_code")
 
   // Blind index for year search — e.g. "1987"
   yearBlindIndex    String? @map("year_blind_index")

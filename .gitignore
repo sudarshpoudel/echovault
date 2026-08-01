@@ -1,13 +1,19 @@
-﻿node_modules/
+node_modules/
 dist/
 build/
 coverage/
 *.log
+
+# Ad-hoc local scanning output — CI is the source of truth for dependency audits
+audit.json
 audit2.json
 check_vulns.py
+
 .env
 .env.*
 !.env.example
+!.env.local.example
+!.env.test.example
 *.pem
 *.key
 *.cert
@@ -18,8 +24,13 @@ check_vulns.py
 .turbo/
 
 # Dev mode (no-Docker local development)
+# NOTE: apps/api/prisma/dev/ (schema + migrations) IS tracked on purpose — a clean
+# clone must be able to create the local database. Only the database file itself
+# and locally uploaded media are ignored.
 .env.local
 dev-media/
-apps/api/dev.db
-apps/api/dev.db-journal
-apps/api/prisma/schema.dev.prisma
+apps/api/prisma/dev.db
+apps/api/prisma/dev.db-journal
+apps/api/prisma/dev.db-wal
+apps/api/prisma/dev.db-shm
+apps/api/dev-errors.log

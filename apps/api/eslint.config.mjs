@@ -9,7 +9,7 @@ export default tseslint.config(
   {
     languageOptions: {
       parserOptions: {
-        project: './tsconfig.json',
+        project: './tsconfig.eslint.json',
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -55,6 +55,7 @@ export default tseslint.config(
     },
   },
   {
-    ignores: ['dist/**', 'node_modules/**', 'jest.config.js'],
+    // Build/tooling scripts are plain Node, not part of the typed app surface.
+    ignores: ['dist/**', 'node_modules/**', '**/*.cjs', '**/*.mjs'],
   }
 );

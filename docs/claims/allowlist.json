@@ -1,0 +1,32 @@
+{
+  "_readme": [
+    "Reviewed exceptions to the Product claim standard in CONSTITUTION.md.",
+    "Enforced by scripts/check-claims.mjs, which runs in CI.",
+    "",
+    "Every entry must identify scope, evidence, owner, and verification date, as the",
+    "constitution requires of a claim review. Entries expire: an expired entry fails",
+    "the build so an approval cannot outlive the evidence behind it.",
+    "",
+    "Adding an entry is a claim review. Do it deliberately — the point of this file is",
+    "that approving a claim costs something."
+  ],
+  "approved": [
+    {
+      "term": "forever",
+      "files": [
+        "README.md",
+        "apps/web/src/app/layout.tsx",
+        "apps/web/src/app/page.tsx",
+        "apps/web/src/app/login/page.tsx",
+        "apps/web/src/app/share/[token]/page.tsx"
+      ],
+      "onlyWhenLineMatches": "memories.{0,120}live forever",
+      "scope": "The brand tagline 'Where Memories Live Forever' only. Does not extend to any other use of 'forever', and does not license durability, retention, or availability claims anywhere in the product.",
+      "evidence": "CONSTITUTION.md, Mission: 'The tagline Where Memories Live Forever expresses the aspiration. It is not a technical durability guarantee.' docs/GLOSSARY.md, Durability: 'Forever is not a durability metric.' No retention, RPO, or RTO commitment is made anywhere in customer-facing material, and docs/status/IMPLEMENTATION_STATUS.md records backups and disaster recovery as Planned.",
+      "risk": "A reader may hear the tagline as a durability promise. Accepted while the product is a development preview that states it is not for irreplaceable memories. This exception must be re-examined before any public launch, alongside an approved RPO/RTO.",
+      "owner": "Darsan Poudel",
+      "verifiedOn": "2026-07-31",
+      "expiresOn": "2027-01-31"
+    }
+  ]
+}

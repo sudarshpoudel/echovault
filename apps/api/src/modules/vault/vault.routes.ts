@@ -9,6 +9,7 @@ import {
   getVault,
   inviteMember,
   markMemberDeceased,
+  setBereavementMode,
 } from './vault.service.js';
 
 export async function vaultRoutes(app: FastifyInstance): Promise<void> {
@@ -111,6 +112,43 @@ export async function vaultRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(201).send({
         success: true,
         data: { message: 'Member invited successfully' },
+        requestId: request.id,
+      });
+    }
+  );
+
+  // PATCH /api/v1/vaults/:vaultId/bereavement — turn the deletion hold on or off
+  app.patch(
+    '/:vaultId/bereavement',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['vaultId'],
+          properties: { vaultId: { type: 'string', minLength: 1, maxLength: 64 } },
+        },
+        body: {
+          type: 'object',
+          required: ['enabled'],
+          properties: { enabled: { type: 'boolean' } },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const { vaultId } = request.params as { vaultId: string };
+      const { enabled } = request.body as { enabled: boolean };
+
+      const result = await setBereavementMode(vaultId, request.user!.userId, enabled);
+
+      return reply.send({
+        success: true,
+        data: {
+          isInBereavementMode: result.isInBereavementMode,
+          message: result.isInBereavementMode
+            ? 'Bereavement mode is active. Memory deletion is blocked for this vault.'
+            : 'Bereavement mode lifted. Memory deletion is allowed again.',
+        },
         requestId: request.id,
       });
     }

@@ -11,6 +11,8 @@ import {
   verifyMetadataSignature,
   generateSignedMediaToken,
   verifySignedMediaToken,
+  generateStorageAccessToken,
+  verifyStorageAccessToken,
   generateCanaryFingerprint,
 } from '../src/index';
 
@@ -143,6 +145,58 @@ describe('generateSignedMediaToken / verifySignedMediaToken', () => {
     expect(verifySignedMediaToken('not-a-valid-token', TEST_SIGNING_KEY)).toBeNull();
     expect(verifySignedMediaToken('', TEST_SIGNING_KEY)).toBeNull();
     expect(verifySignedMediaToken('a.b.c.d', TEST_SIGNING_KEY)).toBeNull();
+  });
+});
+
+describe('generateStorageAccessToken / verifyStorageAccessToken', () => {
+  const KEY = 'vaults/v1/memories/m1/media/a1.webm';
+  const future = () => Date.now() + 60_000;
+
+  it('verifies a token issued for the same key', () => {
+    const token = generateStorageAccessToken(KEY, future(), TEST_SIGNING_KEY);
+    expect(verifyStorageAccessToken(KEY, token, TEST_SIGNING_KEY)).toBe(true);
+  });
+
+  it('rejects a token issued for a different key', () => {
+    const token = generateStorageAccessToken(KEY, future(), TEST_SIGNING_KEY);
+    const otherKey = 'vaults/v1/memories/m1/media/a2.webm';
+    expect(verifyStorageAccessToken(otherKey, token, TEST_SIGNING_KEY)).toBe(false);
+  });
+
+  it('rejects an expired token', () => {
+    const token = generateStorageAccessToken(KEY, Date.now() - 1, TEST_SIGNING_KEY);
+    expect(verifyStorageAccessToken(KEY, token, TEST_SIGNING_KEY)).toBe(false);
+  });
+
+  it('rejects a tampered expiry — extending the deadline invalidates the signature', () => {
+    const token = generateStorageAccessToken(KEY, future(), TEST_SIGNING_KEY);
+    const signature = token.slice(token.indexOf('.') + 1);
+    const extended = `${Date.now() + 86_400_000}.${signature}`;
+    expect(verifyStorageAccessToken(KEY, extended, TEST_SIGNING_KEY)).toBe(false);
+  });
+
+  it('rejects a token signed with a different key', () => {
+    const token = generateStorageAccessToken(KEY, future(), TEST_SIGNING_KEY);
+    expect(verifyStorageAccessToken(KEY, token, 'b'.repeat(64))).toBe(false);
+  });
+
+  it('denies rather than throws when the signing key itself is invalid', () => {
+    // The function documents that it never throws — callers treat `false` as deny.
+    // An invalid key makes createHmac throw, which must surface as a denial, not as
+    // an exception that escapes into a request handler.
+    const token = generateStorageAccessToken(KEY, future(), TEST_SIGNING_KEY);
+    expect(
+      verifyStorageAccessToken(KEY, token, null as unknown as string)
+    ).toBe(false);
+  });
+
+  it('rejects malformed tokens', () => {
+    expect(verifyStorageAccessToken(KEY, '', TEST_SIGNING_KEY)).toBe(false);
+    expect(verifyStorageAccessToken(KEY, 'no-separator', TEST_SIGNING_KEY)).toBe(false);
+    expect(verifyStorageAccessToken(KEY, '.signature-only', TEST_SIGNING_KEY)).toBe(false);
+    expect(verifyStorageAccessToken(KEY, `${future()}.`, TEST_SIGNING_KEY)).toBe(false);
+    expect(verifyStorageAccessToken(KEY, 'not-a-number.sig', TEST_SIGNING_KEY)).toBe(false);
+    expect(verifyStorageAccessToken(KEY, '99999999999999999999.sig', TEST_SIGNING_KEY)).toBe(false);
   });
 });
 

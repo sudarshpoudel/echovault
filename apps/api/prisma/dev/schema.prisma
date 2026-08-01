@@ -1,0 +1,210 @@
+// EchoVault Prisma Schema — LOCAL DEVELOPMENT (SQLite)
+//
+// This file mirrors ../schema.prisma (the PostgreSQL target). SQLite requires
+// two shape differences:
+//   - enums are stored as String (SQLite has no native enum type)
+//   - Decimal is stored as Float
+//
+// Keep this file in sync with ../schema.prisma. Drift between the two is a
+// defect: local development must exercise the same shape as production.
+//
+// Migrations for this schema live in ./migrations and are SQLite-flavoured.
+// The PostgreSQL baseline lives in ../migrations and is generated from
+// ../schema.prisma by `make db-baseline` — no PostgreSQL server required.
+//
+// Parity with ../schema.prisma is enforced by scripts/check-schema-parity.mjs.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Users
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id         String   @id @default(cuid())
+  keycloakId String   @unique @map("keycloak_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  vaultMemberships VaultMember[]
+  memoriesCreated  Memory[]
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Vaults
+// ─────────────────────────────────────────────────────────────
+
+model Vault {
+  id      String @id @default(cuid())
+  ownerId String @map("owner_id")
+  // Target: encrypted vault display name. Current clients may send readable text.
+  encryptedName       String   @map("encrypted_name")
+  storageUsedBytes    BigInt   @default(0) @map("storage_used_bytes")
+  isInBereavementMode Boolean  @default(false) @map("is_in_bereavement_mode")
+  guardianUserId      String?  @map("guardian_user_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  members  VaultMember[]
+  memories Memory[]
+
+  @@map("vaults")
+}
+
+model VaultMember {
+  id      String @id @default(cuid())
+  vaultId String @map("vault_id")
+  userId  String @map("user_id")
+  // VaultRole enum — SQLite stores as String: OWNER | GUARDIAN | MEMBER | VIEWER
+  role    String @default("MEMBER")
+  // Target: encrypted display name. Current clients may send readable text.
+  encryptedDisplayName String    @map("encrypted_display_name")
+  isDeceased           Boolean   @default(false) @map("is_deceased")
+  deceasedAt           DateTime? @map("deceased_at")
+  joinedAt             DateTime  @default(now()) @map("joined_at")
+
+  vault Vault @relation(fields: [vaultId], references: [id], onDelete: Restrict)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([vaultId, userId])
+  @@map("vault_members")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Memories
+// ─────────────────────────────────────────────────────────────
+
+model Memory {
+  id              String @id @default(cuid())
+  vaultId         String @map("vault_id")
+  createdByUserId String @map("created_by_user_id")
+  // MemoryStatus enum — SQLite stores as String: PROCESSING | READY | AGE_LOCKED | ERROR
+  status          String @default("PROCESSING")
+
+  // Target: encrypted title. Current clients may send readable text.
+  encryptedTitle     String  @map("encrypted_title")
+  isTitleAiGenerated Boolean @default(false) @map("is_title_ai_generated")
+
+  // When the memory event occurred — set by user
+  memorizedAt DateTime @map("memorized_at")
+
+  // Readable location as entered by the user. Stored so the product can display
+  // what the user typed. Treat as sensitive plaintext until client encryption exists.
+  city        String?
+  country     String?
+  countryCode String? @map("country_code")
+
+  // Keyed deterministic index for year lookup — e.g. "1987"
+  yearBlindIndex    String? @map("year_blind_index")
+  // Keyed deterministic index for country lookup
+  countryBlindIndex String? @map("country_blind_index")
+  // City-level keyed index — no GPS unless consent given
+  cityBlindIndex    String? @map("city_blind_index")
+
+  // Whether GPS coordinates are stored (explicit consent only)
+  hasGpsConsent Boolean @default(false) @map("has_gps_consent")
+  // Target: encrypted GPS coordinates — null unless hasGpsConsent = true
+  encryptedGps  String? @map("encrypted_gps")
+
+  isMinorTagged Boolean @default(false) @map("is_minor_tagged")
+
+  // AgeLockType enum — SQLite stores as String: DATE | AGE | MANUAL
+  ageLockType         String?   @map("age_lock_type")
+  ageLockDate         DateTime? @map("age_lock_date")
+  ageLockAgeYears     Int?      @map("age_lock_age_years")
+  ageLockTargetUserId String?   @map("age_lock_target_user_id")
+
+  transcriptAvailable Boolean @default(false) @map("transcript_available")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  vault      Vault       @relation(fields: [vaultId], references: [id], onDelete: Restrict)
+  createdBy  User        @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  mediaItems MediaItem[]
+  narrations Narration[]
+
+  @@index([vaultId, memorizedAt])
+  @@index([vaultId, yearBlindIndex])
+  @@index([vaultId, countryBlindIndex])
+  @@map("memories")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Media Items
+// ─────────────────────────────────────────────────────────────
+
+model MediaItem {
+  id       String @id @default(cuid())
+  memoryId String @map("memory_id")
+  // MediaType enum — SQLite stores as String: AUDIO | PHOTO | VIDEO | TEXT
+  // NOTE: no @map — the baseline migration created this column as "mediaType".
+  mediaType String
+  // Object storage key — reference only, not a public URL
+  storageKey      String  @map("storage_key")
+  mimeType        String  @map("mime_type")
+  fileSizeBytes   BigInt  @map("file_size_bytes")
+  durationSeconds Int?    @map("duration_seconds")
+  sortOrder       Int     @default(0) @map("sort_order")
+  // When the media was originally captured (EXIF or user-provided)
+  capturedAt      DateTime? @map("captured_at")
+  // Whether this is a canary (honeypot) record for insider detection
+  isCanary          Boolean  @default(false) @map("is_canary")
+  canaryFingerprint String?  @map("canary_fingerprint")
+  uploadedAt        DateTime @default(now()) @map("uploaded_at")
+
+  memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+
+  @@map("media_items")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Narrations
+// ─────────────────────────────────────────────────────────────
+
+model Narration {
+  id           String @id @default(cuid())
+  memoryId     String @map("memory_id")
+  languageCode String @map("language_code")
+  // Object storage key for the narration audio file
+  storageKey   String @map("storage_key")
+  // Whether this was generated using a cloned voice
+  isVoiceClone Boolean @default(false) @map("is_voice_clone")
+  // AI confidence score 0.0-1.0 — Decimal in the PostgreSQL target
+  confidenceScore Float?   @map("confidence_score")
+  generatedAt     DateTime @default(now()) @map("generated_at")
+
+  memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+
+  @@unique([memoryId, languageCode])
+  @@map("narrations")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Audit Log — append-only
+// ─────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  eventType  String   @map("event_type")
+  actorId    String?  @map("actor_id")
+  targetId   String?  @map("target_id")
+  targetType String?  @map("target_type")
+  requestId  String?  @map("request_id")
+  // Hashed — never raw IP stored
+  ipHash     String?  @map("ip_hash")
+  occurredAt DateTime @default(now()) @map("occurred_at")
+
+  @@index([actorId, occurredAt])
+  @@index([targetId, occurredAt])
+  @@map("audit_logs")
+}

@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 /**
- * restore-docker.mjs — Remove all dev-mode files and restore Docker setup
+ * restore-docker.mjs — Remove local dev-mode state and restore the Docker setup.
  *
- * Run this when Docker is ready and you want to switch back to production config.
- * Deletes: .env.local, dev.db, dev.db-journal, dev-media/, schema.dev.prisma, dev-local.mjs
+ * Deletes only machine-local artifacts: .env.local, the SQLite database, and
+ * locally uploaded media.
+ *
+ * It does NOT delete prisma/dev/ — that schema and its migrations are tracked in
+ * git so a clean clone can create a local database.
  *
  * Usage:  node restore-docker.mjs
  *         (from echovault/apps/api directory)
@@ -16,15 +19,18 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const toDelete = [
-  { path: resolve(__dirname, '.env.local'),                  label: '.env.local' },
-  { path: resolve(__dirname, 'dev.db'),                      label: 'dev.db (SQLite database)' },
-  { path: resolve(__dirname, 'dev.db-journal'),              label: 'dev.db-journal' },
-  { path: resolve(__dirname, 'dev-media'),                   label: 'dev-media/ (local uploads)', dir: true },
-  { path: resolve(__dirname, 'prisma', 'schema.dev.prisma'), label: 'prisma/schema.dev.prisma' },
+  { path: resolve(__dirname, '.env.local'), label: '.env.local' },
+  { path: resolve(__dirname, 'prisma', 'dev.db'), label: 'prisma/dev.db (SQLite database)' },
+  { path: resolve(__dirname, 'prisma', 'dev.db-journal'), label: 'prisma/dev.db-journal' },
+  { path: resolve(__dirname, 'prisma', 'dev.db-wal'), label: 'prisma/dev.db-wal' },
+  { path: resolve(__dirname, 'prisma', 'dev.db-shm'), label: 'prisma/dev.db-shm' },
+  { path: resolve(__dirname, 'dev-media'), label: 'dev-media/ (local uploads)', dir: true },
 ];
 
 console.log('');
 console.log('🐳  Restoring Docker / production setup...');
+console.log('');
+console.log('⚠️  This permanently deletes your local memories and uploaded media.');
 console.log('');
 
 let removed = 0;
@@ -48,7 +54,7 @@ console.log('');
 console.log('Next steps:');
 console.log('  1. Make sure Docker Desktop is running');
 console.log('  2. cd echovault && docker compose up -d');
-console.log('  3. cd apps/api && npx prisma migrate dev --name init');
-console.log('  4. Copy .env.example to .env and fill in VAULT_SIGNING_KEY');
+console.log('  3. Copy .env.example to .env and set VAULT_SIGNING_KEY');
+console.log('  4. cd apps/api && npx prisma migrate dev --name init   # generates the PostgreSQL baseline');
 console.log('  5. npm run dev');
 console.log('');

@@ -14,9 +14,15 @@ import { createWriteStream, mkdirSync, existsSync, writeFileSync, readFileSync }
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { pipeline } from 'stream/promises';
+import { verifyStorageAccessToken } from '@echovault/crypto-core';
 import { config } from './config/index.js';
 import { errorHandler } from './shared/middleware/errorHandler.js';
+import { authenticate } from './shared/middleware/auth.js';
 import { registerRateLimit } from './shared/middleware/rateLimiter.js';
+import {
+  flattenStorageKey,
+  generateDownloadSignedUrl,
+} from './modules/media/storage.service.js';
 import { vaultRoutes } from './modules/vault/vault.routes.js';
 import { memoryRoutes } from './modules/memory/memory.routes.js';
 import { mediaRoutes } from './modules/media/media.routes.js';
@@ -60,9 +66,37 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   // ── CORS — restrictive by default ─────────────────────────
+  //
+  // In development the web app may be opened as http://localhost:3001 or via the
+  // machine's LAN address (http://192.168.x.x:3001) when testing capture on a
+  // phone. Allowing only the literal localhost origin meant the LAN case failed
+  // every request with no Access-Control-Allow-Origin header, which the browser
+  // surfaces as a generic network failure — signup and sign-in simply did nothing.
+  //
+  // This relaxation is gated on config.server.isDev (NODE_ENV === 'development').
+  // Production keeps a single explicit origin.
+  const isAllowedDevOrigin = (origin: string): boolean => {
+    try {
+      const { hostname } = new URL(origin);
+      if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]') return true;
+      // RFC1918 private ranges only — never a public host.
+      return (
+        /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+        /^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+        /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(hostname)
+      );
+    } catch {
+      return false;
+    }
+  };
+
   await app.register(fastifyCors, {
     origin: config.server.isDev
-      ? ['http://localhost:3001'] // Dev web app only
+      ? (origin, cb) => {
+          // No Origin header — same-origin or a non-browser client such as curl.
+          if (!origin) return cb(null, true);
+          return cb(null, isAllowedDevOrigin(origin));
+        }
       : ['https://app.echovault.app'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     credentials: true,
@@ -117,22 +151,54 @@ export async function buildApp(): Promise<FastifyInstance> {
       logger.info('Created dev-media directory', { path: DEV_MEDIA_DIR });
     }
 
-    // Serve static files from dev-media/
-    await app.register(fastifyStatic, {
-      root: DEV_MEDIA_DIR,
-      prefix: '/dev-media/',
-      decorateReply: false,
+    // Serve static files from dev-media/, gated by a signed storage token.
+    //
+    // This route previously had no access control at all: every user's audio and
+    // photos were readable by anyone who could reach the port, and filenames are
+    // predictable. Browsers do not send custom headers on <audio>/<img> requests,
+    // so the capability travels in the URL as ?t=<token>, bound to that one file
+    // and expiring in an hour. Clients get these URLs from the API — see the
+    // `url` field on media items.
+    await app.register(async (scope) => {
+      scope.addHook('onRequest', async (request, reply) => {
+        const requestUrl = new URL(request.url, 'http://127.0.0.1');
+        const encodedName = requestUrl.pathname.slice('/dev-media/'.length);
+        const name = decodeURIComponent(encodedName);
+        const token = requestUrl.searchParams.get('t') ?? '';
+
+        if (
+          !name ||
+          !verifyStorageAccessToken(name, token, config.crypto.vaultSigningKey)
+        ) {
+          logger.warn('Rejected unsigned dev media request', {
+            requestId: request.id as string,
+            eventType: 'media.unsigned_request_rejected',
+          });
+          await reply.status(403).send({
+            success: false,
+            error: { code: 'FORBIDDEN', message: 'Access denied' },
+            requestId: request.id,
+          });
+        }
+      });
+
+      await scope.register(fastifyStatic, {
+        root: DEV_MEDIA_DIR,
+        prefix: '/dev-media/',
+        decorateReply: false,
+      });
     });
 
     // Accept direct multipart uploads to /dev-upload/:storageKey
     // (presigned URL flow is simulated — no real S3 presign needed)
     app.put(
       '/dev-upload/:storageKey',
+      { onRequest: authenticate },
       async (request, reply) => {
         const { storageKey } = request.params as { storageKey: string };
         // Decode the URI-encoded key and flatten path separators to underscores for safe local FS storage
         const decoded = decodeURIComponent(storageKey);
-        const safeFilename = decoded.replace(/[/\\:*?"<>|]/g, '_');
+        const safeFilename = flattenStorageKey(decoded);
         const filePath = join(DEV_MEDIA_DIR, safeFilename);
 
         // Ensure directory exists
@@ -151,6 +217,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     // This is simpler than the presigned URL flow for dev
     app.post(
       '/api/v1/media/upload',
+      { onRequest: authenticate },
       async (request, reply) => {
         // Collect all parts — fields first, then the file
         const fields: Record<string, string> = {};
@@ -191,8 +258,12 @@ export async function buildApp(): Promise<FastifyInstance> {
               where: { id: memoryId },
               data: {
                 status: 'READY',
-                // TEXT memories have no audio transcript — but story body is the content
-                transcriptAvailable: mediaType === 'TEXT' ? false : false,
+                // A TEXT memory's body is already readable text, so a transcript
+                // genuinely exists for it. Audio and video have none until the
+                // transcription worker is implemented — this previously read
+                // `mediaType === 'TEXT' ? false : false`, which blocked every
+                // memory and made narration unreachable for all of them.
+                transcriptAvailable: mediaType === 'TEXT',
               },
             });
 
@@ -226,6 +297,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     // Uses sortOrder: -1 to mark as cover; replaces any existing cover.
     app.post(
       '/api/v1/memories/:memoryId/cover',
+      { onRequest: authenticate },
       async (request, reply) => {
         const { memoryId } = request.params as { memoryId: string };
         let fileData: { filename: string; mimetype: string; buffer: Buffer } | null = null;
@@ -266,24 +338,9 @@ export async function buildApp(): Promise<FastifyInstance> {
       }
     );
 
-    // GET /api/v1/media/text/:storageKey — return raw text content of a TEXT memory
-    app.get(
-      '/api/v1/media/text/:storageKey',
-      async (request, reply) => {
-        const { storageKey } = request.params as { storageKey: string };
-        const decoded = decodeURIComponent(storageKey);
-        const safeFilename = decoded.replace(/[/\\:*?"<>|]/g, '_');
-        const filePath = join(DEV_MEDIA_DIR, safeFilename);
-
-        try {
-          const { readFileSync } = await import('fs');
-          const content = readFileSync(filePath, 'utf-8');
-          return reply.status(200).send({ ok: true, content });
-        } catch {
-          return reply.status(404).send({ error: 'Text content not found' });
-        }
-      }
-    );
+    // NOTE: GET /api/v1/media/text/:storageKey was removed. It read any file in
+    // dev-media/ by name with no authentication and no ownership check. Clients
+    // now fetch the signed `url` on the media item and read it as text.
 
     // T17: Secure Share Link — dev mode implementation
     // Stores tokens in DEV_MEDIA_DIR/share-tokens.json (gitignored)
@@ -298,6 +355,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     // POST /api/v1/memories/:memoryId/share — generate a 7-day share link
     app.post(
       '/api/v1/memories/:memoryId/share',
+      { onRequest: authenticate },
       async (request, reply) => {
         const { memoryId } = request.params as { memoryId: string };
         const token = crypto.randomUUID().replace(/-/g, '');
@@ -332,11 +390,28 @@ export async function buildApp(): Promise<FastifyInstance> {
             id: true,
             encryptedTitle: true,
             memorizedAt: true,
-            mediaItems: { select: { mediaType: true, storageKey: true, sortOrder: true, mimeType: true } },
+            mediaItems: {
+              select: { mediaType: true, storageKey: true, sortOrder: true, mimeType: true },
+              where: { isCanary: false },
+            },
           },
         });
         if (!memory) return reply.status(404).send({ error: 'Memory not found' });
-        return reply.status(200).send({ ok: true, memory, expiresAt: record.expiresAt });
+
+        // Hand the recipient signed URLs and withhold the raw storage keys —
+        // a share recipient has no reason to learn internal object paths.
+        const mediaItems = await Promise.all(
+          memory.mediaItems.map(async ({ storageKey, ...item }) => ({
+            ...item,
+            url: await generateDownloadSignedUrl(storageKey),
+          }))
+        );
+
+        return reply.status(200).send({
+          ok: true,
+          memory: { ...memory, mediaItems },
+          expiresAt: record.expiresAt,
+        });
       }
     );
 

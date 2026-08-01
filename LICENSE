@@ -1,0 +1,44 @@
+EchoVault
+
+Copyright (c) 2026 Darsan Poudel. All rights reserved.
+
+PROPRIETARY AND CONFIDENTIAL
+
+This software, its source code, documentation, designs, and associated materials
+(the "Software") are the proprietary and confidential property of the copyright
+holder.
+
+No licence, express or implied, is granted to any person to use, copy, modify,
+merge, publish, distribute, sublicense, sell, or create derivative works of the
+Software, except under a separate written agreement signed by the copyright
+holder.
+
+Viewing this repository, whether through a public code-hosting platform or
+otherwise, does not grant any licence to the Software beyond the rights that
+platform's terms of service require in order to display and fork it.
+
+CONTRIBUTIONS
+
+Contributions are accepted only under a written agreement assigning or licensing
+the contributed work to the copyright holder. Do not submit code you do not have
+the right to assign, and do not submit code derived from sources whose licence
+conflicts with this one. See docs/decisions/ADR-0005-licensing-and-contributor-ip.md.
+
+THIRD-PARTY COMPONENTS
+
+The Software depends on third-party open-source components. Those components are
+licensed by their respective owners under their own terms, which are unaffected
+by this licence and which continue to govern their use, modification, and
+redistribution. Nothing here claims ownership of them.
+
+NO WARRANTY
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM, OUT
+OF, OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+This file is not legal advice and has not been reviewed by a lawyer. Obtain
+review before any public release, external contribution, commercial agreement,
+or financing event.

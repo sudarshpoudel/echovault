@@ -1,19 +1,27 @@
 /**
  * T30 — The Last Memory Protocol
- * The most sacred feature in EchoVault.
- * A guided experience for users who want to record final messages, sealed memories,
- * and time-locked letters for family members not yet born.
  *
- * This screen is treated with maximum dignity and care.
- * Requires grief counselor consultation before general availability (V2).
- * Currently available as a guided setup experience.
+ * GATED OFF BY DEFAULT. The interactive flow collects a final message to a family
+ * member and then discards it: nothing is encrypted, saved, scheduled, or
+ * delivered. A warning banner is not sufficient protection for that, because the
+ * cost of a user ignoring it is losing the last thing they wanted to say.
+ *
+ * Constitution 3 requires clinical, legal, cultural, and accessibility review for
+ * bereavement and legacy experiences; principle 8 requires experimental work to
+ * have exit criteria and a path to removal. Until those are met this route
+ * renders a non-interactive concept page.
+ *
+ * To work on the prototype locally, set in apps/web/.env.local:
+ *   NEXT_PUBLIC_ENABLE_LEGACY_PROTOTYPE=true
+ *
+ * This flag must never be enabled in a deployed environment. Re-enabling it is a
+ * product decision requiring an ADR, not a configuration change.
  */
 'use client';
 
 import { useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, Lock, Heart, Mic, PenLine, Users, AlertCircle } from 'lucide-react';
-import { getDevVaultId } from '@/lib/devSession';
 
 type LegacyStep = 'intro' | 'type' | 'compose' | 'seal' | 'complete';
 
@@ -40,16 +48,82 @@ const OCCASIONS = [
 const OPENING_THOUGHTS = [
   "Every family deserves to hear the voice of those they lost.",
   "The stories you carry deserve to outlive you.",
-  "Some words can only be said once. This is where they live forever.",
+  "Some words can only be said once. They deserve somewhere careful to live.",
   "Your grandchildren deserve to know who you were at 30.",
 ];
+
+const LEGACY_PROTOTYPE_ENABLED =
+  process.env.NEXT_PUBLIC_ENABLE_LEGACY_PROTOTYPE === 'true';
+
+/** Non-interactive concept page. Collects nothing. */
+function LegacyConceptPage() {
+  return (
+    <div className="p-6 md:p-10 max-w-2xl">
+      <Link href="/vault" className="inline-flex items-center gap-1.5 text-sm mb-6" style={{ color: 'var(--text-muted)' }}>
+        <ChevronLeft size={16} /> Back to Vault
+      </Link>
+
+      <div className="text-center py-8 mb-6">
+        <div className="text-5xl mb-6">💌</div>
+        <h1 className="text-3xl font-bold mb-3" style={{ color: 'var(--foreground)', fontFamily: 'Georgia, serif' }}>
+          The Last Memory Protocol
+        </h1>
+        <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          A planned way to leave a message for the people you love, opened at a moment you choose.
+        </p>
+      </div>
+
+      <div className="mb-6 flex items-start gap-3 p-4 rounded-2xl border" style={{ borderColor: 'rgba(232,80,48,0.3)', background: 'rgba(232,80,48,0.05)' }}>
+        <AlertCircle size={15} style={{ color: '#e85030', flexShrink: 0, marginTop: 2 }} />
+        <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          This feature is not available. The composer is switched off rather than shown with a
+          warning, because a message written here would not be saved, scheduled, or delivered —
+          and losing it is not a risk worth taking with something written once.
+        </p>
+      </div>
+
+      <div className="mb-6 p-5 rounded-2xl border" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+        <p className="text-xs font-semibold uppercase tracking-wider mb-4" style={{ color: 'var(--text-muted)' }}>What it must do before release</p>
+        <div className="flex flex-col gap-3">
+          {[
+            { emoji: '🩺', title: 'Grief-informed review', desc: 'Designed with clinical input, not written by intuition.' },
+            { emoji: '🔐', title: 'Verified encryption', desc: 'A message sealed against a key the service cannot use.' },
+            { emoji: '👤', title: 'Recipient identity and consent', desc: 'Proof that the right person receives it, and agreement to receive it.' },
+            { emoji: '📬', title: 'Delivery evidence', desc: 'A record that it actually arrived, and recovery when it does not.' },
+          ].map((item) => (
+            <div key={item.title} className="flex items-start gap-3">
+              <span className="text-lg" style={{ lineHeight: 1.2 }}>{item.emoji}</span>
+              <div>
+                <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>{item.title}</p>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{item.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <p className="text-xs leading-relaxed mb-6" style={{ color: 'var(--text-muted)' }}>
+        In the meantime, recording an ordinary memory is real and is saved. That is the part of
+        this product that works today.
+      </p>
+
+      <Link
+        href="/record"
+        className="inline-flex items-center justify-center w-full py-3.5 rounded-xl text-base font-semibold"
+        style={{ background: 'var(--accent-gold)', color: '#0d0d0d' }}
+      >
+        Record a memory instead
+      </Link>
+    </div>
+  );
+}
 
 export default function LastMemoryPage() {
   const [step, setStep] = useState<LegacyStep>('intro');
   const [message, setMessage] = useState<Partial<LegacyMessage>>({});
   const [thoughtIdx] = useState(Math.floor(Math.random() * OPENING_THOUGHTS.length));
 
-  const vaultId = typeof window !== 'undefined' ? getDevVaultId() : null;
+  if (!LEGACY_PROTOTYPE_ENABLED) return <LegacyConceptPage />;
 
   if (step === 'intro') {
     return (
@@ -57,6 +131,13 @@ export default function LastMemoryPage() {
         <Link href="/vault" className="inline-flex items-center gap-1.5 text-sm mb-6" style={{ color: 'var(--text-muted)' }}>
           <ChevronLeft size={16} /> Back to Vault
         </Link>
+
+        <div className="mb-6 flex items-start gap-3 p-4 rounded-2xl border" style={{ borderColor: 'rgba(232,80,48,0.3)', background: 'rgba(232,80,48,0.05)' }}>
+          <AlertCircle size={15} style={{ color: '#e85030', flexShrink: 0, marginTop: 2 }} />
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            Concept prototype only. This flow does not encrypt, save, schedule, or deliver a message. Do not enter sensitive content.
+          </p>
+        </div>
 
         {/* Sacred header */}
         <div className="text-center py-8 mb-6">
@@ -75,7 +156,7 @@ export default function LastMemoryPage() {
 
         {/* What this is */}
         <div className="mb-6 p-5 rounded-2xl border" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
-          <p className="text-xs font-semibold uppercase tracking-wider mb-4" style={{ color: 'var(--text-muted)' }}>What you can create</p>
+          <p className="text-xs font-semibold uppercase tracking-wider mb-4" style={{ color: 'var(--text-muted)' }}>What the future experience could support</p>
           <div className="flex flex-col gap-3">
             {[
               { emoji: '🎙', title: 'A voice message', desc: 'Your voice, playing to someone you love on a day you choose.' },
@@ -98,9 +179,8 @@ export default function LastMemoryPage() {
         <div className="mb-8 flex items-start gap-3 p-4 rounded-2xl border" style={{ borderColor: 'var(--border)', background: 'rgba(201,168,76,0.03)' }}>
           <Heart size={15} style={{ color: 'var(--accent-gold)', flexShrink: 0, marginTop: 2 }} />
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            This feature is designed with the deepest care. Everything you create here is sealed with
-            zero-knowledge encryption — EchoVault cannot read it. Only the people you designate
-            can access it, and only when you choose.
+            Any release of this feature will require grief-informed review, verified encryption,
+            recipient identity and consent controls, recovery rules, and reliable delivery evidence.
           </p>
         </div>
 
@@ -109,7 +189,7 @@ export default function LastMemoryPage() {
           className="w-full py-3.5 rounded-xl text-base font-semibold"
           style={{ background: 'var(--accent-gold)', color: '#0d0d0d' }}
         >
-          Begin →
+          Explore the Concept →
         </button>
       </div>
     );
@@ -270,8 +350,8 @@ export default function LastMemoryPage() {
             Seal Your Message
           </h2>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-            When sealed, this message is encrypted and inaccessible — even to EchoVault.
-            Only the person you designated can open it, and only at the moment you chose.
+            This screen previews a future sealing experience. It does not encrypt, persist,
+            schedule, or deliver the content entered in this prototype.
           </p>
         </div>
 
@@ -295,8 +375,8 @@ export default function LastMemoryPage() {
         <div className="flex items-start gap-3 p-4 rounded-xl mb-6" style={{ background: 'rgba(201,168,76,0.04)', border: '1px solid var(--border-warm)' }}>
           <AlertCircle size={14} style={{ color: 'var(--accent-gold)', flexShrink: 0, marginTop: 1 }} />
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            Once sealed, this message cannot be opened until the condition is met.
-            You can update or unseal it at any time before that moment.
+            No access condition is enforced in this build, and no recipient will be notified.
+            Leave the flow to discard the prototype state.
           </p>
         </div>
 
@@ -305,7 +385,7 @@ export default function LastMemoryPage() {
           className="w-full py-3.5 rounded-xl text-base font-semibold mb-3"
           style={{ background: '#e85030', color: '#fff' }}
         >
-          🔐 Seal This Message
+          Preview Sealing
         </button>
 
         <button
@@ -325,13 +405,13 @@ export default function LastMemoryPage() {
       <div className="text-center py-10">
         <div className="text-6xl mb-6">💌</div>
         <h2 className="text-2xl font-bold mb-4" style={{ color: 'var(--foreground)', fontFamily: 'Georgia, serif' }}>
-          Your message is sealed.
+          Concept preview complete.
         </h2>
         <p className="text-base mb-2" style={{ color: 'var(--text-muted)' }}>
-          It will reach {message.recipient || 'your family'} when the time comes.
+          Nothing was saved or scheduled for {message.recipient || 'your family'}.
         </p>
         <p className="text-sm mb-8" style={{ color: 'var(--text-muted)' }}>
-          This is love across time.
+          A production version requires the trust and safety gates described above.
         </p>
         <div className="flex gap-3 justify-center">
           <button

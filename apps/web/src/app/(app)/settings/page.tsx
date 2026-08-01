@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Shield, Bell, Download, Trash2, Lock, Globe, Sun, Moon, LogOut, UserCheck, HeartHandshake, AlertCircle, CheckCircle2, Plane } from 'lucide-react';
-import { clearDevSession, getDevSession, getDevVaultId, apiGet } from '@/lib/devSession';
+import { clearDevSession, getDevSession, getDevVaultId, apiGet, apiPatch } from '@/lib/devSession';
 
 interface MemoryListResponse {
   success: boolean;
@@ -36,9 +36,30 @@ export default function SettingsPage() {
   const [guardianEmail, setGuardianEmail] = useState('');
   const [guardianSaved, setGuardianSaved] = useState(false);
 
-  // T20: Bereavement Mode
+  // T20: Bereavement Mode — server state, not a local toggle.
   const [bereavementMode, setBereavementMode] = useState(false);
   const [bereavementConfirm, setBereavementConfirm] = useState(false);
+  const [bereavementBusy, setBereavementBusy] = useState(false);
+  const [bereavementError, setBereavementError] = useState('');
+
+  async function setBereavement(enabled: boolean) {
+    const vid = getDevVaultId();
+    if (!vid) return;
+    setBereavementBusy(true);
+    setBereavementError('');
+    try {
+      const res = await apiPatch<{ success: boolean; data: { isInBereavementMode: boolean } }>(
+        `/api/v1/vaults/${vid}/bereavement`,
+        { enabled }
+      );
+      setBereavementMode(res.data.isInBereavementMode);
+    } catch (err) {
+      setBereavementError(err instanceof Error ? err.message : 'Could not update bereavement mode.');
+    } finally {
+      setBereavementBusy(false);
+      setBereavementConfirm(false);
+    }
+  }
 
   // T24: Diaspora Mode
   const [diasporaMode, setDiasporaMode] = useState(false);
@@ -75,10 +96,19 @@ export default function SettingsPage() {
 
   useEffect(() => {
     setSession(getDevSession() as { name: string; email: string } | null);
-    setVaultId(getDevVaultId());
+    const vid = getDevVaultId();
+    setVaultId(vid);
     const stored = getStoredTheme();
     setTheme(stored);
     applyTheme(stored);
+
+    // Read the real bereavement flag. The toggle used to be local state only, so
+    // it could disagree with the server in both directions.
+    if (vid) {
+      apiGet<{ success: boolean; data: { isInBereavementMode: boolean } }>(`/api/v1/vaults/${vid}`)
+        .then((res) => setBereavementMode(res.data.isInBereavementMode))
+        .catch(() => { /* leave the toggle off; the API is the source of truth */ });
+    }
   }, []);
 
   function toggleTheme() {
@@ -157,7 +187,7 @@ export default function SettingsPage() {
         </p>
         <div className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
           {[
-            { icon: Shield, label: 'Encryption', desc: 'AES-256-GCM · Zero-knowledge', badge: 'Active', badgeColor: '#4caf72' },
+            { icon: Shield, label: 'Client-held encryption', desc: 'Design and independent review required', badge: 'Planned', badgeColor: 'var(--text-muted)' },
             { icon: Lock, label: 'Two-Factor Authentication', desc: 'Protect your vault with TOTP', badge: 'V1', badgeColor: 'var(--text-muted)' },
           ].map((item, i) => {
             const Icon = item.icon;
@@ -197,7 +227,7 @@ export default function SettingsPage() {
               <div>
                 <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Designate a Guardian</p>
                 <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  Your Memory Guardian can access your vault when you pass away. They cannot delete memories — only preserve and share them.
+                  Concept prototype only. Saving an email here does not configure post-death access, identity verification, notification, or legal authority.
                 </p>
               </div>
             </div>
@@ -215,12 +245,12 @@ export default function SettingsPage() {
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium transition-colors"
                 style={{ background: guardianSaved ? 'rgba(76,175,114,0.15)' : 'var(--accent-gold)', color: guardianSaved ? '#4caf72' : '#0d0d0d' }}
               >
-                {guardianSaved ? <><CheckCircle2 size={12} /> Saved</> : 'Save'}
+                {guardianSaved ? <><CheckCircle2 size={12} /> Preview saved</> : 'Preview'}
               </button>
             </div>
             {guardianSaved && (
               <p className="text-xs mt-2" style={{ color: '#4caf72' }}>
-                ✓ {guardianEmail} designated as your Memory Guardian
+                ✓ {guardianEmail} is held in this screen's local prototype state only
               </p>
             )}
           </div>
@@ -242,18 +272,19 @@ export default function SettingsPage() {
               <div className="flex-1">
                 <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Bereavement Mode</p>
                 <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  Activated when a vault member passes away. Prevents deletion of memories for 90 days.
-                  Guardian approval required for any changes.
+                  Blocks memory deletion for this vault. Enforced by the API, and reversible here by an owner or guardian. Guardian approval workflow and notifications are not implemented.
                 </p>
               </div>
               {/* Toggle */}
               <button
+                disabled={bereavementBusy}
                 onClick={() => {
                   if (!bereavementMode) setBereavementConfirm(true);
-                  else setBereavementMode(false);
+                  else void setBereavement(false);
                 }}
+                aria-label={bereavementMode ? 'Lift bereavement mode' : 'Activate bereavement mode'}
                 className="relative w-11 h-6 rounded-full transition-colors flex-shrink-0"
-                style={{ background: bereavementMode ? '#e85030' : 'var(--border-warm)' }}
+                style={{ background: bereavementMode ? '#e85030' : 'var(--border-warm)', opacity: bereavementBusy ? 0.6 : 1 }}
               >
                 <div className="absolute top-0.5 w-5 h-5 rounded-full transition-all"
                   style={{ left: bereavementMode ? '22px' : '2px', background: bereavementMode ? '#fff' : 'var(--text-muted)' }} />
@@ -266,17 +297,17 @@ export default function SettingsPage() {
                   <span className="text-xs font-medium" style={{ color: '#e85030' }}>Are you sure?</span>
                 </div>
                 <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
-                  This will prevent all memory deletions for 90 days and notify your Memory Guardian.
+                  While bereavement mode is active nobody can delete memories from this vault. An owner or guardian can lift it again from this screen.
                 </p>
                 <div className="flex gap-2">
                   <button onClick={() => setBereavementConfirm(false)} className="flex-1 py-1.5 rounded-lg text-xs border"
                     style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
                     Cancel
                   </button>
-                  <button onClick={() => { setBereavementMode(true); setBereavementConfirm(false); }}
+                  <button onClick={() => void setBereavement(true)} disabled={bereavementBusy}
                     className="flex-1 py-1.5 rounded-lg text-xs font-medium"
-                    style={{ background: '#e85030', color: '#fff' }}>
-                    Activate Bereavement Mode
+                    style={{ background: '#e85030', color: '#fff', opacity: bereavementBusy ? 0.6 : 1 }}>
+                    {bereavementBusy ? 'Applying…' : 'Activate Bereavement Mode'}
                   </button>
                 </div>
               </div>
@@ -284,7 +315,13 @@ export default function SettingsPage() {
             {bereavementMode && (
               <div className="mt-2 flex items-center gap-2 text-xs" style={{ color: '#e85030' }}>
                 <AlertCircle size={12} />
-                <span>Bereavement mode active — memory deletion is blocked</span>
+                <span>Bereavement mode active — memory deletion is blocked for this vault</span>
+              </div>
+            )}
+            {bereavementError && (
+              <div className="mt-2 flex items-center gap-2 text-xs" style={{ color: '#e85030' }}>
+                <AlertCircle size={12} />
+                <span>{bereavementError}</span>
               </div>
             )}
           </div>
@@ -376,10 +413,14 @@ export default function SettingsPage() {
               <Trash2 size={15} style={{ color: '#e85030' }} />
             </div>
             <div className="flex-1">
-              <p className="text-sm" style={{ color: '#e85030' }}>Delete Vault</p>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Permanently erase all memories</p>
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Delete Vault</p>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Not available yet. Vault deletion has no implementation, so this control does nothing —
+                it is shown so the gap is visible rather than hidden. Delete memories individually, or
+                export first. See ADR-0004.
+              </p>
             </div>
-            <span className="text-xs" style={{ color: '#e85030' }}>Irreversible</span>
+            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Not implemented</span>
           </div>
         </div>
       </div>

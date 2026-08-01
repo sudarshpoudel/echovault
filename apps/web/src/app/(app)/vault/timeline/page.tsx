@@ -146,16 +146,23 @@ export default function TimelinePage() {
     const failed: string[] = [];
 
     // Delete sequentially to avoid hammering the API
+    let firstError = '';
     for (const id of ids) {
       try {
         await apiDelete(`/api/v1/memories/${id}`);
-      } catch {
+      } catch (err) {
         failed.push(id);
+        // Keep the server's reason. Swallowing it here is why a blocked delete
+        // looked like nothing happening at all.
+        if (!firstError) firstError = err instanceof Error ? err.message : '';
       }
     }
 
     if (failed.length > 0) {
-      setBulkError(`${failed.length} of ${ids.length} memories could not be deleted.`);
+      setBulkError(
+        `${failed.length} of ${ids.length} memories could not be deleted.` +
+          (firstError ? ` ${firstError}` : '')
+      );
       // Remove the ones that succeeded
       const failedSet = new Set(failed);
       setAllMemories((prev) => prev.filter((m) => failedSet.has(m.id) || !selected.has(m.id)));
@@ -449,7 +456,7 @@ export default function TimelinePage() {
               Delete {selected.size} {selected.size === 1 ? 'Memory' : 'Memories'}?
             </h2>
             <p className="text-sm text-center mb-5" style={{ color: 'var(--text-muted)' }}>
-              All audio, text, and photos in the selected memories will be permanently deleted. This cannot be undone.
+              The selected memories and their stored audio, text, and photos are deleted. Backups and derived AI data are not yet covered — see ADR-0004. This cannot be undone.
             </p>
             <div className="flex gap-3">
               <button

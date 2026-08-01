@@ -8,7 +8,7 @@ import { Colors, Radius, Spacing } from '../theme';
 
 export interface MemoryCardData {
   id: string;
-  encryptedTitle: string; // displayed after client-side decryption
+  encryptedTitle: string; // legacy field name; prototype sample values are readable text
   person: string;
   year: number;
   location?: string;

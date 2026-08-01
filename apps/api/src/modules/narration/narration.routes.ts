@@ -1,10 +1,10 @@
 /**
  * Narration Routes
  *
- * Triggers AI narration pipeline for a memory in a specific language.
- * SECURITY:
- * - Narration requests are queued — never synchronous
- * - AI service receives only encrypted storage key + language — never plaintext content
+ * Prototype boundary for requesting AI narration in a target language.
+ * CURRENT STATE:
+ * - The downstream service returns placeholder queue acknowledgements.
+ * - Durable queuing, content processing, and encryption are not implemented.
  * - Minor-tagged memories excluded from narration pipeline
  * - Confidence score returned with every narration
  */
@@ -17,12 +17,14 @@ import { generateDownloadSignedUrl } from '../media/storage.service.js';
 import {
   NotFoundError,
   ValidationError,
+  NotImplementedError,
 } from '../../shared/errors/index.js';
 import { logger } from '../../shared/logger/index.js';
 import { config } from '../../config/index.js';
 import type { NarrationLanguage } from '@echovault/shared-types';
 
-// All 20 supported languages — must stay in sync with:
+// Accepted target language codes — acceptance is not evidence of model capability.
+// Keep in sync with:
 //   apps/ai/src/main.py  SUPPORTED_LANGUAGES
 //   packages/shared-types/src/index.ts  NarrationLanguage
 const SUPPORTED_LANGUAGES = new Set<string>([
@@ -84,7 +86,9 @@ export async function narrationRoutes(app: FastifyInstance): Promise<void> {
       }
 
       if (!memory.transcriptAvailable) {
-        throw new ValidationError('Memory transcript not available — cannot generate narration');
+        throw new ValidationError(
+          'This memory has no transcript yet, so it cannot be narrated. Audio and video transcription is not implemented — see docs/status/IMPLEMENTATION_STATUS.md.'
+        );
       }
 
       // Minor-tagged memories: narration only allowed for vault members, extra logging
@@ -109,8 +113,16 @@ export async function narrationRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      // Queue narration job to AI service
-      // The AI service receives the storage key — it fetches and decrypts in its own enclave
+      // In local dev the AI service is not running, and it is a skeleton even when
+      // it is. Say that plainly — otherwise a refused connection surfaces as a
+      // generic 500 and looks like a bug in the memory, not an absent feature.
+      if (config.ai.isDisabled) {
+        throw new NotImplementedError(
+          'Narration generation is not available in local development. The AI service is a prototype that does not synthesise audio yet.'
+        );
+      }
+
+      // Call the AI service prototype boundary. There is no enclave or durable queue yet.
       await queueNarrationJob(memoryId, memory.vaultId, languageCode as NarrationLanguage);
 
       logger.info('Narration job queued', {
@@ -200,12 +212,15 @@ async function queueNarrationJob(
       memoryId,
       vaultId,
       languageCode,
-      // AI service fetches transcript via storage key — never receives plaintext from here
+      // Future contract will require a reviewed content and key-handling design.
     }),
     signal: AbortSignal.timeout(10_000), // 10 second timeout
   });
 
   if (!response.ok) {
-    throw new Error(`AI service returned ${response.status}`);
+    // Keep the failure legible. Without this the caller sees only a generic 500.
+    throw new NotImplementedError(
+      `The AI service rejected the narration request (status ${response.status}). Narration is not a completed capability.`
+    );
   }
 }

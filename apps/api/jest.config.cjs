@@ -31,10 +31,9 @@ module.exports = {
     '!src/db/prisma.ts',
   ],
   coverageThreshold: {
-    // Ratchet: raise this as more unit tests are added per module.
-    // Privacy regression tests alone cover ~23% — raise to 80% once
-    // vault/media/narration/family service tests are written.
+    // Ratchet floor — raise as service tests land, never lower.
+    // Measured 2026-07-31: 25.94% lines across unit + privacy suites.
     // Note: app.ts dev-mode routes are not covered by tests (intentional).
-    global: { lines: 20 },
+    global: { lines: 25 },
   },
 };

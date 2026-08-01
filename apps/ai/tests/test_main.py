@@ -73,7 +73,7 @@ class TestInputValidation:
 
     def test_supported_languages_accepted(self):
         # Test a representative sample of the 20 supported languages
-        # Nepali (ne-NP) must always be included — guaranteed first-class support
+        # Nepali (ne-NP) must remain an accepted target language code.
         for lang in ["ne-NP", "en-US", "hi-IN", "es-ES", "ja-JP", "sw-KE", "id-ID"]:
             res = client.post(
                 "/narration/queue",

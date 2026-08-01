@@ -1,6 +1,7 @@
 # EchoVault API Service
-# Uses Red Hat UBI minimal — IBM security policy compliant
-FROM registry.redhat.io/ubi9/nodejs-20-minimal:latest
+# Red Hat UBI minimal base. registry.access.redhat.com is the public UBI
+# mirror; registry.redhat.io requires an authenticated pull and fails in CI.
+FROM registry.access.redhat.com/ubi9/nodejs-20-minimal:latest
 
 # Create non-root user
 USER root
@@ -17,7 +18,12 @@ COPY --chown=echovault:echovault packages/crypto-core/package*.json ./packages/c
 COPY --chown=echovault:echovault packages/shared-types/package*.json ./packages/shared-types/
 
 # Install production dependencies only
-RUN npm ci --workspaces --only=production
+# NOTE: --only=production was removed in npm 7; --omit=dev is the replacement.
+# UNVERIFIED: `npm ci --workspaces` resolves every workspace in the root
+# package.json, but only api/crypto-core/shared-types manifests are copied
+# above. This build has not been run — expect to either copy the remaining
+# workspace manifests or scope the install before it succeeds.
+RUN npm ci --workspaces --omit=dev
 
 # Copy compiled application
 COPY --chown=echovault:echovault apps/api/dist ./apps/api/dist

@@ -14,9 +14,8 @@ import {
   ImagePlus, Unlock, Share2, Copy, CheckCircle2,
 } from 'lucide-react';
 import Link from 'next/link';
-import { apiGet, apiPatch, apiDelete } from '@/lib/devSession';
+import { apiGet, apiPatch, apiDelete, apiPost, apiUpload } from '@/lib/devSession';
 
-const API = 'http://localhost:3000';
 
 const LANGUAGES = [
   { code: 'ne-NP', flag: '🇳🇵', name: 'Nepali' },
@@ -37,6 +36,8 @@ interface MediaItem {
   id: string;
   mediaType: string;
   storageKey: string;
+  /** Signed, time-limited URL from the API. Media URLs must not be built client-side. */
+  url: string;
   mimeType: string | null;
   durationSeconds: number | null;
   sortOrder: number;
@@ -57,6 +58,9 @@ interface Memory {
   encryptedTitle: string;
   isTitleAiGenerated: boolean;
   memorizedAt: string;
+  city: string | null;
+  country: string | null;
+  countryCode: string | null;
   isMinorTagged: boolean;
   transcriptAvailable: boolean;
   ageLockType: string | null;
@@ -82,7 +86,7 @@ const SPEEDS = [0.75, 1, 1.25, 1.5] as const;
 type Speed = typeof SPEEDS[number];
 
 // ── Audio Player (T11 chapters + T13 speed) ──────────────────────
-function AudioPlayer({ storageKey }: { storageKey: string }) {
+function AudioPlayer({ src }: { src: string }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -92,7 +96,7 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
   const [audioError, setAudioError] = useState('');
   const [speed, setSpeed] = useState<Speed>(1); // T13
 
-  const audioUrl = `${API}/dev-media/${encodeURIComponent(storageKey)}`;
+  const audioUrl = src;
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -101,7 +105,23 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
       setCurrentTime(audio.currentTime);
       setProgress(audio.duration ? (audio.currentTime / audio.duration) * 100 : 0);
     };
-    const onLoadedMetadata = () => setDuration(audio.duration);
+    const onLoadedMetadata = () => {
+      // WebM from MediaRecorder reports Infinity. Seeking past the end forces the
+      // browser to scan for the true duration, which then arrives via durationchange.
+      if (!Number.isFinite(audio.duration)) {
+        const onDurationChange = () => {
+          if (Number.isFinite(audio.duration)) {
+            setDuration(audio.duration);
+            audio.currentTime = 0;
+            audio.removeEventListener('durationchange', onDurationChange);
+          }
+        };
+        audio.addEventListener('durationchange', onDurationChange);
+        audio.currentTime = Number.MAX_SAFE_INTEGER;
+        return;
+      }
+      setDuration(audio.duration);
+    };
     const onEnded = () => { setPlaying(false); setProgress(100); };
     const onError = () => setAudioError('Could not load audio file.');
     audio.addEventListener('timeupdate', onTimeUpdate);
@@ -140,9 +160,15 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
     setSpeed(SPEEDS[(idx + 1) % SPEEDS.length]);
   }
 
-  // T11: chapter tick positions as percentage values
+  // T11: chapter tick positions as percentage values.
+  //
+  // Number.isFinite is load-bearing. MediaRecorder writes WebM without a duration
+  // header, so audio.duration is Infinity until the browser has scanned the file.
+  // `Infinity >= MIN_DURATION_FOR_CHAPTERS` is true and `t < Infinity` is always
+  // true, so this loop pushed until the array hit its maximum length and threw
+  // RangeError — which crashed the entire memory page, including the delete button.
   const chapterMarkers: number[] = [];
-  if (duration >= MIN_DURATION_FOR_CHAPTERS) {
+  if (Number.isFinite(duration) && duration >= MIN_DURATION_FOR_CHAPTERS) {
     let t = CHAPTER_INTERVAL_S;
     while (t < duration) {
       chapterMarkers.push((t / duration) * 100);
@@ -157,7 +183,7 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
       <div className="flex items-center gap-2 mb-4">
         <Mic size={13} style={{ color: 'var(--accent-gold)' }} />
         <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Original Recording</span>
-        {duration > 0 && <span className="text-xs ml-auto" style={{ color: 'var(--text-muted)' }}>{formatTime(duration)}</span>}
+        {Number.isFinite(duration) && duration > 0 && <span className="text-xs ml-auto" style={{ color: 'var(--text-muted)' }}>{formatTime(duration)}</span>}
       </div>
       {audioError && (
         <p className="text-xs px-3 py-2 rounded-lg mb-3" style={{ background: 'rgba(232,80,48,0.08)', color: '#e85030' }}>{audioError}</p>
@@ -220,17 +246,20 @@ function AudioPlayer({ storageKey }: { storageKey: string }) {
 }
 
 // ── Story Text ───────────────────────────────────────────────────
-function StoryText({ storageKey }: { storageKey: string }) {
+function StoryText({ src }: { src: string }) {
   const [text, setText] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch(`${API}/api/v1/media/text/${encodeURIComponent(storageKey)}`)
-      .then((r) => r.json())
-      .then((d) => { if (d.ok && d.content) setText(d.content); })
+    // The signed media URL serves the stored file directly. The old
+    // /api/v1/media/text route read any file in dev-media/ by name with no
+    // authentication, so it was removed.
+    fetch(src)
+      .then((r) => (r.ok ? r.text() : null))
+      .then((content) => { if (content) setText(content); })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [storageKey]);
+  }, [src]);
 
   if (loading) return (
     <div className="p-5 rounded-2xl border flex items-center gap-3 text-sm" style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
@@ -326,13 +355,13 @@ function DeleteModal({ title, onConfirm, onCancel, deleting }: {
         </div>
         <h2 className="text-lg font-bold text-center mb-2" style={{ color: 'var(--foreground)' }}>Delete Memory?</h2>
         <p className="text-sm text-center mb-1" style={{ color: 'var(--text-muted)' }}>
-          This will permanently remove
+          This removes
         </p>
         <p className="text-sm text-center font-medium mb-5 truncate px-2" style={{ color: 'var(--foreground)' }}>
           &ldquo;{title}&rdquo;
         </p>
         <p className="text-xs text-center mb-6" style={{ color: 'var(--text-muted)' }}>
-          All audio, text, and photos attached to this memory will be deleted. This cannot be undone.
+          The memory record and its stored audio, text, and photos are deleted, and the space is returned to your vault. Backups and derived AI data are not yet covered — see ADR-0004. This cannot be undone.
         </p>
         <div className="flex gap-3">
           <button
@@ -349,7 +378,7 @@ function DeleteModal({ title, onConfirm, onCancel, deleting }: {
             className="flex-1 py-3 rounded-xl text-sm font-semibold transition-all"
             style={{ background: deleting ? 'var(--border-warm)' : '#e85030', color: '#fff', opacity: deleting ? 0.7 : 1 }}
           >
-            {deleting ? 'Deleting…' : 'Delete Forever'}
+            {deleting ? 'Deleting…' : 'Delete Memory'}
           </button>
         </div>
       </div>
@@ -540,8 +569,7 @@ export default function MemoryDetailPage() {
     if (!memory) return;
     setSharing(true);
     try {
-      const res = await fetch(`${API}/api/v1/memories/${memory.id}/share`, { method: 'POST' });
-      const data = await res.json() as { shareUrl?: string };
+      const data = await apiPost<{ shareUrl?: string }>(`/api/v1/memories/${memory.id}/share`, {});
       if (data.shareUrl) {
         setShareUrl(data.shareUrl);
         await navigator.clipboard.writeText(data.shareUrl).catch(() => {/* clipboard may not be available */});
@@ -598,6 +626,7 @@ export default function MemoryDetailPage() {
   const photoItems = memory.mediaItems.filter((m) => m.mediaType === 'PHOTO' && m.sortOrder !== -1);
   const year = new Date(memory.memorizedAt).getFullYear();
   const recordedYear = new Date(memory.createdAt).getFullYear();
+  const locationLabel = [memory.city, memory.country].filter(Boolean).join(', ');
   const existingNarration = memory.narrations.find((n) => n.languageCode === selectedLang);
 
   async function handleCoverUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -607,14 +636,12 @@ export default function MemoryDetailPage() {
     const formData = new FormData();
     formData.append('file', file);
     try {
-      const res = await fetch(`${API}/api/v1/memories/${memory.id}/cover`, { method: 'POST', body: formData });
-      if (res.ok) {
-        // Reload memory to refresh cover
-        const refreshed = await apiGet<{ success: boolean; data: Memory }>(`/api/v1/memories/${memory.id}`);
-        setMemory(refreshed.data);
-      }
-    } catch {
-      // Non-fatal — user can retry
+      await apiUpload(`/api/v1/memories/${memory.id}/cover`, formData);
+      // Reload memory to refresh the cover and its signed URL
+      const refreshed = await apiGet<{ success: boolean; data: Memory }>(`/api/v1/memories/${memory.id}`);
+      setMemory(refreshed.data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Cover upload failed.');
     }
     e.target.value = '';
   }
@@ -627,7 +654,7 @@ export default function MemoryDetailPage() {
         <div className="relative mb-6 rounded-3xl overflow-hidden" style={{ height: 220 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={`${API}/dev-media/${encodeURIComponent(coverItem.storageKey)}`}
+            src={coverItem.url}
             alt="Memory cover"
             className="w-full h-full object-cover"
             crossOrigin="anonymous"
@@ -718,6 +745,9 @@ export default function MemoryDetailPage() {
         </div>
         <div className="flex flex-wrap gap-3 text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
           <span className="flex items-center gap-1"><Calendar size={12} /> Memory from {year}</span>
+          {locationLabel && (
+            <span className="flex items-center gap-1"><MapPin size={12} /> {locationLabel}</span>
+          )}
           <span className="flex items-center gap-1">
             {textItem ? <FileText size={12} /> : <Mic size={12} />}
             {textItem ? 'Written' : 'Recorded'} {recordedYear}
@@ -738,10 +768,10 @@ export default function MemoryDetailPage() {
       </div>
 
       {/* Text Story */}
-      {textItem && <div className="mb-5"><StoryText storageKey={textItem.storageKey} /></div>}
+      {textItem && <div className="mb-5"><StoryText src={textItem.url} /></div>}
 
       {/* Audio Player */}
-      {audioItem && <div className="mb-5"><AudioPlayer storageKey={audioItem.storageKey} /></div>}
+      {audioItem && <div className="mb-5"><AudioPlayer src={audioItem.url} /></div>}
 
       {/* No media */}
       {!audioItem && !textItem && (
@@ -756,11 +786,11 @@ export default function MemoryDetailPage() {
       <div className="p-5 rounded-2xl border mb-5" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
         <div className="flex items-center gap-2 mb-3">
           <Globe size={15} style={{ color: 'var(--accent-gold)' }} />
-          <span className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>AI Narration</span>
-          <span className="text-xs px-2 py-0.5 rounded-full ml-auto" style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--accent-gold)' }}>20 languages</span>
+          <span className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>AI Narration Prototype</span>
+          <span className="text-xs px-2 py-0.5 rounded-full ml-auto" style={{ background: 'rgba(201,168,76,0.1)', color: 'var(--accent-gold)' }}>20 target languages</span>
         </div>
         <p className="text-xs mb-4 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          Hear this memory narrated in any language — so your whole family can hear it in their mother tongue.
+          Language selection and job state are scaffolded; durable narration generation is not connected yet.
         </p>
         <div className="flex flex-wrap gap-1.5 mb-4">
           {LANGUAGES.map((lang) => {
@@ -820,7 +850,7 @@ export default function MemoryDetailPage() {
             {photoItems.map((photo) => (
               <div key={photo.id} className="aspect-square rounded-2xl border overflow-hidden" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`${API}/dev-media/${encodeURIComponent(photo.storageKey)}`} alt="Memory photo" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} crossOrigin="anonymous" />
+                <img src={photo.url} alt="Memory photo" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} crossOrigin="anonymous" />
               </div>
             ))}
           </div>

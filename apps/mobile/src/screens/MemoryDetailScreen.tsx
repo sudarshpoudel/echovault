@@ -1,7 +1,7 @@
 /**
  * MemoryDetailScreen — shows a single memory with:
  *  - Audio playback
- *  - AI narration in 20 languages
+ *  - Prototype selector for 20 target narration languages
  *  - Photo gallery
  *  - Transcript
  *  - Timeline context

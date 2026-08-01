@@ -72,7 +72,7 @@ export default function SignupPage() {
           Create your vault
         </h1>
         <p className="mb-10 text-sm" style={{ color: 'var(--text-muted)' }}>
-          Free forever. Your memories, encrypted. No one can read them but you.
+          Local development preview. Do not add sensitive or irreplaceable memories yet.
         </p>
 
         <form onSubmit={handleSignup} className="flex flex-col gap-4">
@@ -127,7 +127,7 @@ export default function SignupPage() {
         </p>
 
         <p className="text-xs text-center mt-8 leading-relaxed" style={{ color: 'var(--border-warm)' }}>
-          By creating a vault, you agree that your memories are yours — encrypted before they leave your device. We can never read them.
+          Client-side encryption and production authentication are still in development. Values entered here may be readable by the local API and database.
         </p>
       </div>
 

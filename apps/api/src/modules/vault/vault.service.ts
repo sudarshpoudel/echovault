@@ -189,6 +189,50 @@ export async function inviteMember(input: InviteMemberInput): Promise<void> {
 }
 
 // ─────────────────────────────────────────────────────────────
+// Bereavement mode
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Turn bereavement mode on or off.
+ *
+ * Bereavement mode blocks memory deletion. Until this function existed, the flag
+ * could only be set — marking a member deceased switched it on and nothing could
+ * ever switch it off, which permanently disabled deletion for that vault.
+ *
+ * Requires GUARDIAN or OWNER. Both directions are audited: lifting a deletion
+ * hold is exactly as sensitive as applying one.
+ */
+export async function setBereavementMode(
+  vaultId: string,
+  requestingUserId: string,
+  enabled: boolean
+): Promise<{ isInBereavementMode: boolean }> {
+  const { userId: dbUserId } = await assertVaultAccess(vaultId, requestingUserId, 'GUARDIAN');
+
+  const vault = await prisma.vault.findUnique({
+    where: { id: vaultId },
+    select: { isInBereavementMode: true },
+  });
+  if (!vault) throw new NotFoundError('Vault');
+
+  if (vault.isInBereavementMode === enabled) {
+    return { isInBereavementMode: enabled };
+  }
+
+  await prisma.vault.update({
+    where: { id: vaultId },
+    data: { isInBereavementMode: enabled },
+  });
+
+  logger.audit(
+    enabled ? 'vault.bereavement_mode_activated' : 'vault.bereavement_mode_lifted',
+    { vaultId, userId: dbUserId }
+  );
+
+  return { isInBereavementMode: enabled };
+}
+
+// ─────────────────────────────────────────────────────────────
 // Mark member as deceased — triggers bereavement mode
 // ─────────────────────────────────────────────────────────────
 

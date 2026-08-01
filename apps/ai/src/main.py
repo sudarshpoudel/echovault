@@ -1,17 +1,19 @@
 """
-EchoVault AI Service
+EchoVault AI Service Skeleton
 
-Handles:
+Target responsibilities:
   - Audio transcription (self-hosted Whisper)
   - Title generation from transcript
   - Text-to-speech narration (Coqui TTS)
 
-SECURITY:
+CURRENTLY IMPLEMENTED BOUNDARY CONTROLS:
   - Runs on 127.0.0.1 only — never 0.0.0.0
   - API key authentication on all endpoints
   - Audio content is never logged
-  - Transcripts are never stored beyond the request
-  - All results written back to encrypted object storage
+  - Queue endpoints do not currently process or store user content
+
+Transcription, synthesis, durable queuing, encryption, and storage integration are
+TODOs. Do not infer those properties from endpoint names or request models.
 """
 
 import os
@@ -86,7 +88,7 @@ def verify_api_key(api_key: str | None = Security(api_key_header)) -> str:
 class TranscriptionRequest(BaseModel):
     memory_id: str
     vault_id: str
-    storage_key: str  # Encrypted audio file key in object storage
+    storage_key: str  # Object key; the service does not verify that its content is ciphertext
 
     @field_validator("memory_id", "vault_id", "storage_key")
     @classmethod
@@ -96,9 +98,9 @@ class TranscriptionRequest(BaseModel):
         return v
 
 
-# All 20 supported narration languages — Nepali is first-class
+# Accepted target language codes. Acceptance does not imply a working model or quality level.
 SUPPORTED_LANGUAGES: frozenset[str] = frozenset({
-    "ne-NP",  # Nepali      — guaranteed first-class support
+    "ne-NP",  # Nepali is a product priority; capability is not yet verified
     "en-US",  # English
     "hi-IN",  # Hindi
     "es-ES",  # Spanish
@@ -155,7 +157,7 @@ class TitleGenerationRequest(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Load Whisper model on startup — self-hosted, never external API
+    # Future: load and health-check a reviewed local model.
     log.info("ai_service.starting", host=API_HOST, port=API_PORT)
     # TODO: load_whisper_model() — implemented in transcription module
     yield
@@ -198,15 +200,14 @@ async def health():
 @app.post("/transcription/queue", dependencies=[Depends(verify_api_key)])
 async def queue_transcription(req: TranscriptionRequest):
     """
-    Queue audio transcription job.
-    Fetches audio from object storage, transcribes, writes result back.
-    NEVER logs audio content or transcript.
+    Validate a transcription request and return a placeholder queue response.
+    No job is durably enqueued or processed yet.
     """
     log.info(
         "transcription.queued",
         memory_id=req.memory_id,
         vault_id=req.vault_id,
-        # storage_key is NEVER logged — it's a reference to encrypted content
+        # storage_key is deliberately not logged because it is sensitive metadata
     )
     # TODO: Queue to background worker — implemented in task queue
     return {
@@ -219,9 +220,8 @@ async def queue_transcription(req: TranscriptionRequest):
 @app.post("/narration/queue", dependencies=[Depends(verify_api_key)])
 async def queue_narration(req: NarrationQueueRequest):
     """
-    Queue narration synthesis job.
-    Uses Coqui TTS (self-hosted) — never calls external voice API with user content.
-    NEVER logs transcript or audio content.
+    Validate a narration request and return a placeholder queue response.
+    No job is durably enqueued or synthesized yet.
     """
     log.info(
         "narration.queued",

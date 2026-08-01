@@ -1,14 +1,14 @@
 """
-EchoVault — Transcription Worker
+EchoVault — Transcription Worker Skeleton
 
-Processes queued transcription jobs:
+Target processing contract (not implemented):
   1. Fetch audio from object storage (encrypted)
   2. Decrypt in-memory
   3. Transcribe with self-hosted Whisper
   4. Write transcript back to encrypted object storage
   5. Trigger title generation + notify API
 
-SECURITY:
+TARGET SECURITY PROPERTIES (not yet verified):
   - Audio decrypted in-memory only — never written to disk unencrypted
   - Transcript encrypted before storage
   - Content never logged — only job IDs
@@ -60,7 +60,7 @@ class TranscriptionJob:
 
 async def process_transcription_job(job: TranscriptionJob) -> None:
     """
-    Process a single transcription job.
+    Placeholder for processing a single transcription job.
 
     Steps:
       1. Fetch encrypted audio from object storage
@@ -71,9 +71,8 @@ async def process_transcription_job(job: TranscriptionJob) -> None:
       6. Queue title generation job
       7. Notify API that transcript is ready
 
-    NEVER logs audio content or transcript.
-    NEVER writes audio to disk unencrypted.
-    Whisper runs entirely locally — no external API.
+    The implemented function logs job metadata only and performs no content work.
+    The properties below become release requirements once processing is added.
     """
     log.info(
         "transcription_job.started",

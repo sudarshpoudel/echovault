@@ -2,14 +2,35 @@
  * Privacy Regression Test Suite
  *
  * These tests run on EVERY CI build.
- * They are the automated enforcement of EchoVault's zero-knowledge promise.
+ * They cover selected headers, authentication boundaries, and disclosure risks.
+ * They do not establish client encryption, zero knowledge, or production readiness.
  *
  * If any test in this file fails, the build fails.
  * No exceptions. No skips. No deployment.
  */
 
+import { readFileSync, existsSync } from 'fs';
+import { resolve, dirname } from 'path';
 import { buildApp } from '../../src/app.js';
 import type { FastifyInstance } from 'fastify';
+
+/**
+ * Walk up to the workspace root rather than counting `..` segments or relying on
+ * import.meta.url, which behaves differently under Jest's ESM transform.
+ */
+function findRepoRoot(): string {
+  let dir = process.cwd();
+  for (let i = 0; i < 8; i++) {
+    const pkg = resolve(dir, 'package.json');
+    if (existsSync(pkg) && readFileSync(pkg, 'utf8').includes('"workspaces"')) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error('Could not locate the workspace root from ' + process.cwd());
+}
+
+const REPO_ROOT = findRepoRoot();
 
 describe('PRIVACY REGRESSION SUITE', () => {
   let app: FastifyInstance;
@@ -122,6 +143,21 @@ describe('PRIVACY REGRESSION SUITE', () => {
       expect(res.body).not.toMatch(/JWKS/i);
     });
 
+    it('a bodyless request declaring JSON is a 4xx, never a 500', async () => {
+      // Regression: a DELETE sent with Content-Type: application/json and no body
+      // was rejected by Fastify's parser and reported as 500 "An unexpected error
+      // occurred". Every memory deletion from the web app failed this way, and the
+      // generic 500 pointed the investigation at the service layer instead of the
+      // request. A caller mistake must read as a caller mistake.
+      const res = await app.inject({
+        method: 'DELETE',
+        url: '/api/v1/memories/any-memory-id',
+        headers: { 'content-type': 'application/json' },
+      });
+
+      expect(res.statusCode).toBeLessThan(500);
+    });
+
     it('error responses include requestId for tracing', async () => {
       const res = await app.inject({
         method: 'GET',
@@ -186,10 +222,10 @@ describe('PRIVACY REGRESSION SUITE', () => {
   });
 
   // ─────────────────────────────────────────────────────────────
-  // 7. Zero-knowledge: encrypted fields never returned as plaintext
+  // 7. Protected resources require authentication
   // ─────────────────────────────────────────────────────────────
 
-  describe('Zero-Knowledge Guarantees', () => {
+  describe('Protected Resource Boundaries', () => {
     it('unauthenticated requests never return vault content', async () => {
       const res = await app.inject({
         method: 'GET',
@@ -205,6 +241,63 @@ describe('PRIVACY REGRESSION SUITE', () => {
         url: '/api/v1/memories?vaultId=any-vault',
       });
       expect(res.statusCode).toBe(401);
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // 8. Current-state tripwires
+  //
+  // ADR-0003 gates zero-knowledge and end-to-end claims on evidence, and gate 4
+  // requires automated tests about plaintext. Until that gate is met, the honest
+  // thing to automate is the CURRENT state, so that changing it is impossible to
+  // do quietly.
+  //
+  // These tests are designed to FAIL when client encryption is implemented. That
+  // failure is the signal to revisit ADR-0003, the claim allowlist, and the
+  // implementation-status document in the same change.
+  // ─────────────────────────────────────────────────────────────
+
+  describe('Encryption Status Tripwires (ADR-0003)', () => {
+    it('the web client declares no cryptography dependency', () => {
+      const pkg = JSON.parse(
+        readFileSync(resolve(REPO_ROOT, 'apps/web/package.json'), 'utf8')
+      ) as { dependencies?: Record<string, string> };
+
+      const cryptoLibraries = ['libsodium', 'libsodium-wrappers', 'tweetnacl', 'openpgp', 'age-encryption'];
+      const declared = Object.keys(pkg.dependencies ?? {});
+      const found = declared.filter((dep) =>
+        cryptoLibraries.some((lib) => dep === lib || dep.startsWith(`${lib}-`))
+      );
+
+      // If this fails, client encryption may now exist. Verify it end to end, then
+      // invert this test and update ADR-0003 before making any related claim.
+      expect(found).toEqual([]);
+    });
+
+    it('no customer-facing surface makes an unreviewed product claim', () => {
+      // Mirrors scripts/check-claims.mjs so the gate also fails locally via the
+      // test suite, not only in CI.
+      const surfaces = [
+        'apps/web/src/app/page.tsx',
+        'apps/web/src/app/signup/page.tsx',
+        'apps/web/src/components/OnboardingModal.tsx',
+      ];
+      const claimPatterns = [/zero[-\s]knowledge/i, /end[-\s]to[-\s]end\s+encrypt/i];
+      const disclaimer = /\b(?:not|no longer|without|yet|planned|prototype|requirement|required?|requires)\b/i;
+
+      const offenders: string[] = [];
+      for (const surface of surfaces) {
+        const lines = readFileSync(resolve(REPO_ROOT, surface), 'utf8').split('\n');
+        lines.forEach((line, idx) => {
+          const context = `${lines[idx - 1] ?? ''} ${line}`;
+          if (disclaimer.test(context)) return;
+          if (claimPatterns.some((re) => re.test(line))) {
+            offenders.push(`${surface}:${idx + 1}`);
+          }
+        });
+      }
+
+      expect(offenders).toEqual([]);
     });
   });
 });

@@ -53,11 +53,62 @@ export function isSignedIn(): boolean {
 // even when the API was started without dev-local.mjs (fallback bypass).
 // The token is a fixed non-secret dev string; the API rejects it in production.
 
-const API = 'http://localhost:3000';
-const DEV_HEADERS = {
-  'Content-Type': 'application/json',
+/**
+ * API base URL.
+ *
+ * Derived from the page's own hostname rather than hardcoded to localhost. When
+ * the app is opened from another device — a phone on the same network at
+ * http://192.168.x.x:3001 — "localhost" means that device, not the machine
+ * running the API, so every request failed with no useful error.
+ *
+ * Override with NEXT_PUBLIC_API_URL when the API is not on port 3000 of the same
+ * host as the web app.
+ */
+export const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL ??
+  (typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.hostname}:3000`
+    : 'http://localhost:3000');
+
+const API = API_BASE;
+/**
+ * Auth only. Use for requests with no body.
+ *
+ * Sending `Content-Type: application/json` on a bodyless request makes Fastify
+ * try to parse a body that is not there and reject it with
+ * "Body cannot be empty when content-type is set to 'application/json'". DELETE
+ * is the case that bit us: every delete failed before reaching the route, which
+ * looked exactly like deletion being broken server-side. It was not.
+ */
+const DEV_AUTH_ONLY = {
   'X-Dev-Auth': 'echovault-dev-bypass-v1',
 };
+
+/** Auth plus a JSON body declaration. Only for requests that actually send one. */
+const DEV_HEADERS = {
+  'Content-Type': 'application/json',
+  ...DEV_AUTH_ONLY,
+};
+
+/**
+ * Turn a failed response into an Error worth reading.
+ *
+ * A 500 says only "An unexpected error occurred" by design — the detail stays
+ * server-side. Including the requestId lets that message be matched to the exact
+ * line in the API log, which is the difference between a bug report that can be
+ * acted on and one that cannot.
+ */
+async function apiError(res: Response): Promise<Error> {
+  const body = (await res.json().catch(() => ({}))) as {
+    error?: { message?: string };
+    requestId?: string;
+  };
+  const message = body.error?.message ?? `Request failed (${res.status})`;
+  if (res.status >= 500 && body.requestId) {
+    return new Error(`${message} (reference: ${body.requestId})`);
+  }
+  return new Error(message);
+}
 
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${API}${path}`, {
@@ -65,21 +116,15 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
     headers: DEV_HEADERS,
     body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { error?: { message?: string } }).error?.message ?? `API error ${res.status}`);
-  }
+  if (!res.ok) throw await apiError(res);
   return res.json() as Promise<T>;
 }
 
 export async function apiGet<T>(path: string): Promise<T> {
   const res = await fetch(`${API}${path}`, {
-    headers: DEV_HEADERS,
+    headers: DEV_AUTH_ONLY,
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { error?: { message?: string } }).error?.message ?? `API error ${res.status}`);
-  }
+  if (!res.ok) throw await apiError(res);
   return res.json() as Promise<T>;
 }
 
@@ -89,21 +134,32 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
     headers: DEV_HEADERS,
     body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { error?: { message?: string } }).error?.message ?? `API error ${res.status}`);
-  }
+  if (!res.ok) throw await apiError(res);
+  return res.json() as Promise<T>;
+}
+
+/**
+ * Upload a FormData body.
+ *
+ * Content-Type is deliberately omitted so the browser sets the multipart
+ * boundary. The dev auth header is still required — these upload routes are no
+ * longer open.
+ */
+export async function apiUpload<T>(path: string, body: FormData): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    method: 'POST',
+    headers: DEV_AUTH_ONLY,
+    body,
+  });
+  if (!res.ok) throw await apiError(res);
   return res.json() as Promise<T>;
 }
 
 export async function apiDelete<T>(path: string): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method: 'DELETE',
-    headers: DEV_HEADERS,
+    headers: DEV_AUTH_ONLY,
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { error?: { message?: string } }).error?.message ?? `API error ${res.status}`);
-  }
+  if (!res.ok) throw await apiError(res);
   return res.json() as Promise<T>;
 }

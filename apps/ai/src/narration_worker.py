@@ -1,14 +1,14 @@
 """
-EchoVault — Narration Worker
+EchoVault — Narration Worker Skeleton
 
-Processes queued narration jobs:
+Target processing contract (not implemented):
   1. Fetch transcript from object storage (encrypted)
   2. Decrypt in-memory (key provided via job payload, never stored)
   3. Run TTS synthesis (Coqui — self-hosted)
   4. Write narration audio back to encrypted object storage
   5. Notify API service that narration is ready
 
-SECURITY:
+TARGET SECURITY PROPERTIES (not yet verified):
   - Transcript is decrypted in-memory only — never written to disk unencrypted
   - Audio output is encrypted before storage
   - Worker ID and job ID are logged, never the content
@@ -26,8 +26,8 @@ import structlog
 log = structlog.get_logger()
 
 # Language → Coqui TTS model mapping
-# Models are downloaded on first use to ./models/tts/
-# All models run locally — no external API calls
+# Candidate model identifiers only. They have not been availability, license,
+# quality, or language-support validated in this repository.
 TTS_MODEL_MAP: dict[str, str] = {
     "ne-NP": "tts_models/ne/cv/vits",              # Nepali — CommonVoice
     "en-US": "tts_models/en/ljspeech/tacotron2-DDC",
@@ -92,7 +92,7 @@ class NarrationJob:
 
 async def process_narration_job(job: NarrationJob) -> None:
     """
-    Process a single narration job.
+    Placeholder for processing a single narration job.
 
     Steps:
       1. Fetch encrypted transcript from object storage
@@ -102,8 +102,8 @@ async def process_narration_job(job: NarrationJob) -> None:
       5. Write to object storage
       6. Notify API that narration is ready (via callback URL)
 
-    NEVER logs the transcript content.
-    NEVER writes the transcript to disk unencrypted.
+    The implemented function logs job metadata only and performs no synthesis.
+    Content-handling properties below become release requirements when implemented.
     """
     log.info(
         "narration_job.started",
