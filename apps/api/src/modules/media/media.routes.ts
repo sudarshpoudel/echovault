@@ -2,7 +2,7 @@
  * Media Routes — Presigned Upload + Signed Download
  *
  * Media never passes through the API server.
- * Upload: client gets presigned URL → uploads directly to IBM COS
+ * Upload: client gets presigned URL → uploads directly to object storage
  * Download: client gets signed URL → downloads directly from CDN
  *
  * SECURITY:
@@ -61,7 +61,7 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
   /**
    * POST /api/v1/media/upload-url
    * Request a presigned URL for media upload.
-   * Client uploads directly to IBM COS — media never passes through this server.
+   * Client uploads directly to object storage — media never passes through this server.
    */
   app.post(
     '/upload-url',
